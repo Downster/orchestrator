@@ -53,6 +53,9 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-nu
 td, th { padding: 10px 12px; text-align: left; border-top: 1px solid var(--line); white-space: nowrap; }
 th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; border-top: 0; }
 td:first-child { white-space: normal; min-width: 260px; }
+main > .table-box { max-width: none; }
+td button { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+td:last-child:has(button) { position: sticky; right: 0; background: var(--panel); box-shadow: -1px 0 0 var(--line); }
 tr.group-row td { background: #20242c; font-weight: 600; font-size: 14px; white-space: normal; }
 .tone-good { color: var(--good); } .tone-bad { color: var(--bad); } .tone-busy { color: var(--link); } .tone-you { color: var(--you); font-weight: 600; }
 .flow { stroke-dasharray: 9 34; animation: flow 2.8s linear infinite; }
