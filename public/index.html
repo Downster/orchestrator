@@ -100,7 +100,11 @@ function ago(isoTime, now) {
 }
 
 function openCards(session) {
-  return session.cards.filter((card) => card.state === "open");
+  return session.cards.filter((card) => card.state === "open" && !card.offer);
+}
+
+function openOffers(session) {
+  return session.cards.filter((card) => card.state === "open" && card.offer);
 }
 
 function recommendedChoices(card) {
@@ -263,8 +267,10 @@ function renderSession(state, session) {
     ]),
     session.status && element("div", { text: session.status }),
     session.summary && element("div", { class: "body", text: session.summary }),
-    session.table && renderTable(session.table),
     ...openCards(session).map((card) => renderOpenCard(session, card, state.now)),
+    openOffers(session).length > 0 && element("h2", { text: "Ready to start" }),
+    ...openOffers(session).map((card) => renderOpenCard(session, card, state.now)),
+    ...(session.tables ?? []).flatMap((table) => [table.title && element("h2", { text: table.title }), renderTable(table)]),
     renderPromptBox(session.pane, "Message this session"),
     settled.length > 0 && element("h2", { text: "Earlier" }),
     ...settled.slice(0, 20).map((card) => renderSettledCard(card, state.now)),

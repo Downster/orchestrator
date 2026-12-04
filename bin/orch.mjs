@@ -17,10 +17,11 @@ orch status <one sentence> [--summary <text>] [--pass]
 orch card '<json>'        (or pipe the JSON on standard input)
 orch table '<json>'       (or pipe the JSON on standard input)
 orch answers
+orch sessions
 orch done <card-id> <what was done>
 orch serve [--port <number>]
 
-Every command except plug-in and serve finds its session from the herdr pane it runs in, or from --session <name>.`;
+Every command except plug-in, sessions and serve finds its session from the herdr pane it runs in, or from --session <name>.`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -86,6 +87,10 @@ const commands = {
   },
   table: () => report(store.showTable(sessionName(), readJsonArgument()), "Table saved."),
   answers: () => console.log(JSON.stringify(store.answeredCards(sessionName()), undefined, 2)),
+  sessions: () => {
+    const sessions = store.readSessions().map(({ name, kind, title, pane }) => ({ name, kind, title, pane }));
+    console.log(JSON.stringify(sessions, undefined, 2));
+  },
   done: () =>
     report(
       store.finishCard(sessionName(), commandArguments[0], commandArguments[1]),

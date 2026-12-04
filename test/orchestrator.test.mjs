@@ -76,7 +76,12 @@ test("a table is kept only when every row has a cell for every column", () => {
   const row = { indent: 1, cells: [{ text: "#1 Fix it", url: "https://example.com/1" }, { text: "You", tone: "you" }] };
   const table = { columns: ["Pull request", "Waiting on"], groups: [{ title: "Unassociated", rows: [row] }] };
   assert.equal(store.showTable("pull-requests", table).type, "ok");
-  assert.deepEqual(store.readSession("pull-requests").table, table);
+  assert.deepEqual(store.readSession("pull-requests").tables[0].groups, table.groups);
+
+  store.showTable("pull-requests", { ...table, title: "Ticket updates" });
+  store.showTable("pull-requests", { ...table, title: "Ticket updates", groups: [] });
+  const titles = store.readSession("pull-requests").tables.map((stored) => stored.title);
+  assert.deepEqual(titles, [undefined, "Ticket updates"]);
 
   const shortRow = { ...table, groups: [{ title: "Unassociated", rows: [{ cells: [{ text: "#1" }] }] }] };
   assert.equal(store.showTable("pull-requests", shortRow).type, "rejected");

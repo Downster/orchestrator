@@ -38,9 +38,10 @@ Run it whenever the facts change. A loop adds `--pass` at the end of every pass,
 A session that tracks a list of things, such as pull requests or tickets, can show it under its own name on the page. Send the whole table each time, because it replaces the last one:
 
 ```
-orch table '{"columns": ["Pull request", "Checks", "Waiting on"], "groups": [{"title": "...", "note": "...", "rows": [{"indent": 0, "cells": [{"text": "...", "url": "https://...", "tone": "good"}]}]}]}'
+orch table '{"title": "...", "columns": ["Pull request", "Checks", "Waiting on"], "groups": [{"title": "...", "note": "...", "rows": [{"indent": 0, "cells": [{"text": "...", "url": "https://...", "tone": "good"}]}]}]}'
 ```
 
+- `title`: optional. A session can show several tables by giving each its own title. Sending a table replaces the one with the same title.
 - `columns`: the column names.
 - `groups`: `[{"title", "note", "rows"}]`. Use one group when the rows do not divide.
 - `rows`: `[{"indent", "cells"}]`, with one cell for every column. `indent` is a whole number that shifts the first cell right, for a row that depends on the row above it.
@@ -63,6 +64,7 @@ orch card '{"id": "pr-123-findings", "title": "...", "body": "...", "decisions":
 - `decisions`: `[{"id", "title", "body", "options": [{"id", "label", "detail", "recommended"}]}]`. One entry for each separate choice the user has to make, each with two to four real options. Mark at most one option per decision as `recommended`. The page selects the recommended options for the user, so a card they agree with takes one click. A card with several decisions needs a `title` on each one. Leave `decisions` out when only a written answer makes sense.
 - `reply`: optional text you would send somewhere on the user's behalf. The user edits it on the page.
 - `checks`: optional `[{"id", "label", "detail"}]` tick boxes for extra things the user may want done.
+- `offer`: optional. Set it to `true` for work you could start but that the user has not asked about, such as a ticket that is ready. An offer is shown under the session and kept out of the inbox, because it is not a question that blocks anything.
 
 Raise only what you cannot settle yourself. Never put secrets, tokens or customer data in a card.
 

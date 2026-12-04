@@ -64,6 +64,7 @@ export function cardProblem(card) {
   if (!isText(card.title)) return "the card needs a title";
   if (!isText(card.body)) return "the card needs a body";
   if (card.reply !== undefined && typeof card.reply !== "string") return "reply must be text";
+  if (card.offer !== undefined && typeof card.offer !== "boolean") return "offer must be true or false";
   return (
     listProblem(card.decisions, decisionProblem, "decisions") ??
     listProblem(card.refs, refProblem, "refs") ??
@@ -95,6 +96,7 @@ function groupProblem(columnCount) {
 }
 
 export function tableProblem(table) {
+  if (table?.title !== undefined && !isText(table.title)) return "a table title must be text";
   if (!Array.isArray(table?.columns) || !table.columns.every(isText)) return "the table needs a list of column names";
   if (!Array.isArray(table.groups)) return "the table needs a list of groups";
   return table.groups.map(groupProblem(table.columns.length)).find(Boolean);
@@ -162,15 +164,19 @@ export function createStore(home, { now = () => new Date() } = {}) {
   function showTable(name, table) {
     const problem = tableProblem(table);
     if (problem) return rejected(problem);
-    const { columns, groups } = table;
-    return changeSession(name, (session) => ({ ...session, table: { columns, groups } }));
+    const { title, columns, groups } = table;
+    const stored = { title, columns, groups, updatedAt: timestamp() };
+    return changeSession(name, (session) => ({
+      ...session,
+      tables: [...(session.tables ?? []).filter((existing) => existing.title !== title), stored],
+    }));
   }
 
   function raiseCard(name, card) {
     const problem = cardProblem(card);
     if (problem) return rejected(problem);
-    const { id, title, body, refs, decisions, reply, checks } = card;
-    const stored = { id, title, body, refs, decisions, reply, checks, state: "open", askedAt: timestamp() };
+    const { id, title, body, refs, decisions, reply, checks, offer } = card;
+    const stored = { id, title, body, refs, decisions, reply, checks, offer, state: "open", askedAt: timestamp() };
     return changeSession(name, (session) => ({ ...session, cards: { ...session.cards, [id]: stored } }));
   }
 
