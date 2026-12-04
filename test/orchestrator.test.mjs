@@ -90,6 +90,10 @@ test("a table is kept only when every row has a cell for every column", () => {
   const titles = store.readSession("pull-requests").tables.map((stored) => stored.title);
   assert.deepEqual(titles, [undefined, "Ticket updates"]);
 
+  const withAction = (action) => ({ columns: ["Pull request"], groups: [{ title: "Ready", rows: [{ cells: [{ text: "#1", actions: [action] }] }] }] });
+  assert.equal(store.showTable("pull-requests", withAction({ label: "Merge", message: "Merge #1.", confirm: "Merge #1?" })).type, "ok");
+  assert.equal(store.showTable("pull-requests", withAction({ label: "Merge" })).type, "rejected");
+
   const shortRow = { ...table, groups: [{ title: "Unassociated", rows: [{ cells: [{ text: "#1" }] }] }] };
   assert.equal(store.showTable("pull-requests", shortRow).type, "rejected");
   const unknownTone = { ...table, groups: [{ title: "Unassociated", rows: [{ cells: [{ text: "#1" }, { text: "x", tone: "red" }] }] }] };

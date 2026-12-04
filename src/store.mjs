@@ -73,8 +73,17 @@ export function cardProblem(card) {
   );
 }
 
+function actionProblem(action) {
+  if (!isText(action?.label) || !isText(action.message)) return "every action needs a label and a message";
+  if (action.confirm !== undefined && !isText(action.confirm)) return "an action's confirm must be text";
+  return undefined;
+}
+
 function cellProblem(cell) {
   if (!isText(cell?.text)) return "every cell needs text";
+  if (cell.actions !== undefined && !Array.isArray(cell.actions)) return "a cell's actions must be a list";
+  const problem = (cell.actions ?? []).map(actionProblem).find(Boolean);
+  if (problem) return problem;
   if (cell.url !== undefined && !isHttps(cell.url)) return "a cell url must start with https://";
   if (cell.tone !== undefined && !tones.includes(cell.tone)) return `a cell tone must be one of: ${tones.join(", ")}`;
   return undefined;

@@ -233,19 +233,25 @@ function renderPromptBox(pane, label) {
   ]);
 }
 
-function renderCell(cell, indent) {
+function renderAction(pane, action) {
+  const run = () => { if (!action.confirm || window.confirm(action.confirm)) post("/api/prompt", { pane, text: action.message }); };
+  return element("button", { type: "button", text: action.label, on: { click: run } });
+}
+
+function renderCell(cell, indent, pane) {
   const content = cell.url ? element("a", { href: cell.url, target: "_blank", rel: "noreferrer", text: cell.text }) : cell.text;
   const data = element("td", { class: cell.tone && `tone-${cell.tone}`, style: indent ? `padding-left: ${12 + indent * 18}px` : undefined });
   data.append(content);
+  if (cell.actions?.length > 0) data.append(element("span", { class: "row", style: "display: inline-flex; margin-left: 8px" }, cell.actions.map((action) => renderAction(pane, action))));
   return data;
 }
 
-function renderTable(table) {
+function renderTable(table, pane) {
   const groupRows = table.groups.flatMap((group) => [
     element("tr", { class: "group-row" }, [element("td", { colspan: String(table.columns.length) }, [
       group.title, group.note && element("span", { class: "muted", style: "font-weight: 400", text: ` · ${group.note}` }),
     ])]),
-    ...group.rows.map((row) => element("tr", {}, row.cells.map((cell, index) => renderCell(cell, index === 0 ? row.indent : undefined)))),
+    ...group.rows.map((row) => element("tr", {}, row.cells.map((cell, index) => renderCell(cell, index === 0 ? row.indent : undefined, pane)))),
   ]);
   return element("div", { class: "table-box" }, [element("table", {}, [
     element("thead", {}, [element("tr", {}, table.columns.map((column) => element("th", { text: column })))]),
@@ -284,7 +290,7 @@ function renderSession(state, session) {
     ...openCards(session).map((card) => renderOpenCard(session, card, state.now)),
     openOffers(session).length > 0 && element("h2", { text: "Ready to start" }),
     ...openOffers(session).map((card) => renderOpenCard(session, card, state.now)),
-    ...(session.tables ?? []).flatMap((table) => [table.title && element("h2", { text: table.title }), renderTable(table)]),
+    ...(session.tables ?? []).flatMap((table) => [table.title && element("h2", { text: table.title }), renderTable(table, session.pane)]),
     renderPromptBox(session.pane, "Message this session"),
     settled.length > 0 && element("h2", { text: "Earlier" }),
     ...settled.slice(0, 20).map((card) => renderSettledCard(card, state.now)),

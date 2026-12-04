@@ -47,7 +47,9 @@ orch table '{"title": "...", "columns": ["Pull request", "Checks", "Waiting on"]
 - `rows`: `[{"indent", "cells"}]`, with one cell for every column. `indent` is a whole number that shifts the first cell right, for a row that depends on the row above it.
 - A cell is `{"text", "url", "tone"}`. `url` must start with `https://`. `tone` is `good`, `bad`, `busy`, or `you` for anything waiting on the user. Leave `tone` out for plain text.
 
-The table is for reading. Anything the user has to decide is still a card.
+- A cell can also carry `actions`: `[{"label", "message", "confirm"}]`. Each one is a button in that cell. Pressing it types `message` into this session, so write the message as a complete instruction that names the thing, such as "Merge pull request #123 in owner/repo." Set `confirm` to a question the page asks first when the action is hard to undo. Offer an action only when it applies to that row now. A button press is the user's instruction and carries the same weight as the same words typed in the terminal. Check that it still applies before acting, because the table may be minutes old.
+
+The table is for reading and for these one-press actions. Anything the user has to weigh is still a card.
 
 ## Raise a card
 
