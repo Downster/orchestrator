@@ -30,6 +30,7 @@ function rejected(reason) {
 function optionProblem(option) {
   if (!isName(option?.id)) return "every option needs a kebab-case id";
   if (!isText(option.label)) return `option ${option.id} needs a label`;
+  if (option.reply !== undefined && typeof option.reply !== "string") return `the reply of option ${option.id} must be text`;
   return undefined;
 }
 

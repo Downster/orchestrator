@@ -114,9 +114,17 @@ function recommendedChoices(card) {
   return Object.fromEntries(pairs.filter(([, optionId]) => optionId !== undefined));
 }
 
+function suggestedReply(card, choices) {
+  const chosenOptions = (card.decisions ?? []).map((decision) => decision.options.find((option) => option.id === choices[decision.id]));
+  return chosenOptions.find((option) => option?.reply !== undefined)?.reply ?? card.reply;
+}
+
 function draftFor(session, card) {
   const key = `${session.name}/${card.id}/${card.askedAt}`;
-  if (!drafts.has(key)) drafts.set(key, { choices: recommendedChoices(card), notes: {}, text: "", reply: card.reply, checks: [] });
+  if (!drafts.has(key)) {
+    const choices = recommendedChoices(card);
+    drafts.set(key, { choices, notes: {}, text: "", reply: suggestedReply(card, choices), checks: [] });
+  }
   return drafts.get(key);
 }
 
@@ -129,7 +137,12 @@ async function post(path, body) {
 }
 
 function renderDecision(session, card, decision, draft) {
-  const choose = (optionId) => () => { draft.choices[decision.id] = optionId; rerender(); };
+  const choose = (optionId) => () => {
+    const isUnedited = draft.reply === suggestedReply(card, draft.choices);
+    draft.choices[decision.id] = optionId;
+    if (isUnedited) draft.reply = suggestedReply(card, draft.choices);
+    rerender();
+  };
   const noteId = `note-${card.id}-${decision.id}`;
   return element("div", { class: "decision" }, [
     decision.title && element("h3", { text: decision.title }),
@@ -188,7 +201,7 @@ function renderOpenCard(session, card, now) {
     element("h2", { text: card.title }),
     element("div", { class: "body", text: card.body }),
     ...(card.decisions ?? []).map((decision) => renderDecision(session, card, decision, draft)),
-    card.reply !== undefined && renderTextField(`reply-${card.id}`, "This exact text will be sent on your behalf. Edit it as you like.", draft.reply, (value) => { draft.reply = value; }),
+    draft.reply !== undefined && renderTextField(`reply-${card.id}`, "This exact text will be sent on your behalf. Edit it as you like.", draft.reply, (value) => { draft.reply = value; }),
     (card.checks ?? []).length > 0 && renderChecks(card, draft),
     renderTextField(`text-${card.id}`, "Anything else for the session (optional)", draft.text, (value) => { draft.text = value; syncSendButtons(); }),
     element("div", { class: "row" }, [

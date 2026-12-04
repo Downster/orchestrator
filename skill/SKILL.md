@@ -63,6 +63,7 @@ orch card '{"id": "pr-123-findings", "title": "...", "body": "...", "decisions":
 - `refs`: `[{"label", "url"}]` links to the pull request, ticket or document. Only `https://` links are accepted.
 - `decisions`: `[{"id", "title", "body", "options": [{"id", "label", "detail", "recommended"}]}]`. One entry for each separate choice the user has to make, each with two to four real options. Mark at most one option per decision as `recommended`. The page selects the recommended options for the user, so a card they agree with takes one click. A card with several decisions needs a `title` on each one. Leave `decisions` out when only a written answer makes sense.
 - `reply`: optional text you would send somewhere on the user's behalf. The user edits it on the page.
+- An option can carry its own `reply`. When different options would send different text, such as "fix" and "reject" on a review thread, give every such option the exact text that goes with it. The page shows the text of the chosen option and swaps it when the user picks another, unless they have edited it. An option whose choice sends nothing has no `reply`.
 - `checks`: optional `[{"id", "label", "detail"}]` tick boxes for extra things the user may want done.
 - `offer`: optional. Set it to `true` for work you could start but that the user has not asked about, such as a ticket that is ready. An offer is shown under the session and kept out of the inbox, because it is not a question that blocks anything.
 

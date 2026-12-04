@@ -65,6 +65,13 @@ test("an answer must choose an offered option for every decision", () => {
   assert.equal(cardState(store), "open");
 });
 
+test("an option's reply must be text", () => {
+  const store = createPluggedStore();
+  const withReply = (reply) => ({ ...findingCard, decisions: [{ id: "finding-1", options: [{ id: "fix", label: "Fix", reply }, { id: "reject", label: "Reject" }] }] });
+  assert.equal(store.raiseCard("pull-requests", withReply("Fixed in the next push.")).type, "ok");
+  assert.equal(store.raiseCard("pull-requests", withReply(7)).type, "rejected");
+});
+
 test("a card with a link that is not https is rejected", () => {
   const store = createPluggedStore();
   const unsafeCard = { ...findingCard, refs: [{ label: "x", url: "javascript:alert(1)" }] };
