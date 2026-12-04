@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+import { readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import * as herdr from "../src/herdr.mjs";
+import { createOrchestratorServer } from "../src/server.mjs";
+import { createStore } from "../src/store.mjs";
+
+const defaultPort = 4747;
+const repositoryRoot = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..");
+const store = createStore(process.env.ORCHESTRATOR_HOME ?? join(homedir(), ".orchestrator"));
+
+const usage = `orch plug-in --name <kebab-name> --kind <loop|project|task> --title <text> [--every <minutes>]
+orch status <one sentence> [--summary <text>] [--pass]
+orch card '<json>'        (or pipe the JSON on standard input)
+orch answers
+orch done <card-id> <what was done>
+orch serve [--port <number>]
+
+Every command except plug-in and serve finds its session from the herdr pane it runs in, or from --session <name>.`;
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    name: { type: "string" },
+    kind: { type: "string" },
+    title: { type: "string" },
+    every: { type: "string" },
+    pane: { type: "string" },
+    session: { type: "string" },
+    summary: { type: "string" },
+    pass: { type: "boolean" },
+    port: { type: "string" },
+  },
+});
+const [command, ...commandArguments] = positionals;
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+function report(outcome, success) {
+  if (outcome.type === "rejected") fail(outcome.reason);
+  console.log(success);
+}
+
+function sessionName() {
+  const name = values.session ?? store.findSessionNameByPane(process.env.HERDR_PANE_ID);
+  return name ?? fail("This pane is not plugged in. Run `orch plug-in` first, or pass --session <name>.");
+}
+
+function parseCard(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fail("The card must be valid JSON.");
+  }
+}
+
+const commands = {
+  "plug-in": () =>
+    report(
+      store.plugIn({
+        name: values.name,
+        kind: values.kind,
+        title: values.title,
+        pane: values.pane ?? process.env.HERDR_PANE_ID,
+        intervalMinutes: values.every === undefined ? undefined : Number(values.every),
+      }),
+      `Plugged in as ${values.name}.`,
+    ),
+  status: () =>
+    report(
+      store.reportStatus(sessionName(), { status: commandArguments[0], summary: values.summary, isPass: values.pass }),
+      "Status saved.",
+    ),
+  card: () => {
+    const card = parseCard(commandArguments[0] ?? readFileSync(0, "utf8"));
+    report(store.raiseCard(sessionName(), card), `Card ${card.id} is in the inbox.`);
+  },
+  answers: () => console.log(JSON.stringify(store.answeredCards(sessionName()), undefined, 2)),
+  done: () =>
+    report(
+      store.finishCard(sessionName(), commandArguments[0], commandArguments[1]),
+      `Card ${commandArguments[0]} is finished.`,
+    ),
+  serve: () => {
+    const port = values.port === undefined ? defaultPort : Number(values.port);
+    createOrchestratorServer({ store, herdr, publicDirectory: join(repositoryRoot, "public"), port }).listen(
+      port,
+      "127.0.0.1",
+      () => console.log(`Orchestrator is at http://127.0.0.1:${port}`),
+    );
+  },
+};
+
+const run = commands[command];
+if (!run) fail(usage);
+run();

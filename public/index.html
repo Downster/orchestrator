@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orchestrator</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ground: #15171c; --side: #1a1d23; --panel: #1c1f26; --line: #2a2e38; --line-strong: #3a3f4b;
+  --text: #e6e8ec; --muted: #9aa1ad; --you: #f0b34a; --you-ground: #3a2e12; --you-text: #f6cf85;
+  --good: #5ec28a; --bad: #f0736a; --link: #8ab4f8;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; }
+a { color: var(--link); } a:hover { color: #b3cdfb; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; min-height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; }
+button:hover { border-color: var(--muted); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button[aria-pressed="true"] { border-color: var(--you); background: var(--you-ground); color: var(--you-text); }
+button.primary { border: 0; background: var(--you); color: #1a1300; font-weight: 600; min-height: 40px; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+input[type="text"], textarea { width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--ground); }
+textarea { min-height: 96px; resize: vertical; }
+h1 { margin: 0; font-size: 22px; font-weight: 600; } h2 { margin: 0; font-size: 16px; font-weight: 600; } h3 { margin: 0; font-size: 14px; font-weight: 500; }
+.app { display: flex; flex-wrap: wrap; min-height: 100%; }
+nav { flex: 1 1 250px; padding: 20px 14px; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 22px; }
+main { flex: 999 1 560px; min-width: 0; padding: 28px 36px 48px; display: flex; flex-direction: column; gap: 18px; }
+main > * { max-width: 900px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 600; font-size: 15px; }
+.group { display: flex; flex-direction: column; gap: 2px; }
+.group-title { padding: 0 10px 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.source { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.source:hover { background: #20242c; color: var(--text); } .source[aria-current="page"] { background: #262a33; }
+.source .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.good { background: var(--good); } .dot.bad { background: var(--bad); border-radius: 2px; } .dot.off { background: transparent; border: 1px solid var(--muted); }
+.count { color: var(--you); font-size: 12px; font-weight: 600; } .small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bad-text { color: var(--bad); } .badge { background: var(--you); color: #1a1300; border-radius: 10px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
+.tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; } .muted { color: var(--muted); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.chip { background: var(--line); color: var(--text); border-radius: 4px; padding: 2px 8px; }
+.push { margin-left: auto; } .body { color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+.decision { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 12px; color: var(--muted); } .notice { color: var(--bad); }
+.flow { stroke-dasharray: 9 34; animation: flow 2.8s linear infinite; }
+.flow.second { animation-delay: -0.9s; } .flow.third { animation-delay: -1.8s; }
+@keyframes flow { from { stroke-dashoffset: 43; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .flow { animation: none; stroke-dasharray: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+<nav aria-label="Sources">
+<div class="brand">
+<svg aria-hidden="true" width="30" height="30" viewBox="0 0 30 30" fill="none" stroke-linecap="round" stroke-width="2.4">
+<g stroke="#f0b34a" opacity="0.3"><path d="M3 5 C12 5 11 15 24 15"/><path d="M3 15 C9 11 15 19 24 15"/><path d="M3 25 C12 25 11 15 24 15"/></g>
+<g stroke="#f6cf85"><path class="flow" d="M3 5 C12 5 11 15 24 15"/><path class="flow second" d="M3 15 C9 11 15 19 24 15"/><path class="flow third" d="M3 25 C12 25 11 15 24 15"/></g>
+<circle cx="25" cy="15" r="3" fill="#f08a4a"/>
+</svg>
+<span>Orchestrator</span>
+</div>
+<div id="sources" class="group" style="gap: 22px"></div>
+</nav>
+<main id="main"><p class="muted">Loading.</p></main>
+</div>
+<script>
+const pollMilliseconds = 3000;
+const drafts = new Map();
+const knownOpenCards = new Set();
+const view = { lastSignature: undefined, isFirstLoad: true, notice: undefined };
+
+function element(tag, properties = {}, children = []) {
+  const node = document.createElement(tag);
+  const { text, on, ...attributes } = properties;
+  if (text !== undefined) node.textContent = text;
+  for (const [name, value] of Object.entries(attributes)) if (value !== undefined && value !== false) node.setAttribute(name, value);
+  for (const [eventName, handler] of Object.entries(on ?? {})) node.addEventListener(eventName, handler);
+  node.append(...children.filter(Boolean));
+  return node;
+}
+
+function ago(isoTime, now) {
+  const minutes = Math.round((Date.parse(now) - Date.parse(isoTime)) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
+}
+
+function openCards(session) {
+  return session.cards.filter((card) => card.state === "open");
+}
+
+function recommendedChoices(card) {
+  const decisions = card.decisions ?? [];
+  const pairs = decisions.map((decision) => [decision.id, decision.options.find((option) => option.recommended)?.id]);
+  return Object.fromEntries(pairs.filter(([, optionId]) => optionId !== undefined));
+}
+
+function draftFor(session, card) {
+  const key = `${session.name}/${card.id}/${card.askedAt}`;
+  if (!drafts.has(key)) drafts.set(key, { choices: recommendedChoices(card), notes: {}, text: "", reply: card.reply, checks: [] });
+  return drafts.get(key);
+}
+
+async function post(path, body) {
+  const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const outcome = await response.json();
+  view.notice = response.ok ? undefined : (outcome.reason ?? "The session could not be reached. The message was not delivered.");
+  view.lastSignature = undefined;
+  await refresh();
+}
+
+function renderDecision(session, card, decision, draft) {
+  const choose = (optionId) => () => { draft.choices[decision.id] = optionId; rerender(); };
+  const noteId = `note-${card.id}-${decision.id}`;
+  return element("div", { class: "decision" }, [
+    decision.title && element("h3", { text: decision.title }),
+    decision.body && element("div", { class: "body", text: decision.body }),
+    element("div", { class: "row" }, decision.options.map((option) =>
+      element("button", {
+        type: "button", "aria-pressed": String(draft.choices[decision.id] === option.id), title: option.detail,
+        text: option.recommended ? `${option.label} · recommended` : option.label, on: { click: choose(option.id) },
+      }))),
+    element("div", { class: "field" }, [
+      element("label", { for: noteId, text: "Note (optional)" }),
+      element("input", { id: noteId, type: "text", value: draft.notes[decision.id], on: { input: (event) => { draft.notes[decision.id] = event.target.value; } } }),
+    ]),
+  ]);
+}
+
+function renderTextField(id, label, value, onInput) {
+  const area = element("textarea", { id, on: { input: (event) => onInput(event.target.value) } });
+  area.value = value ?? "";
+  return element("div", { class: "field" }, [element("label", { for: id, text: label }), area]);
+}
+
+function renderChecks(card, draft) {
+  return element("div", { class: "field" }, (card.checks ?? []).map((check) => {
+    const id = `check-${card.id}-${check.id}`;
+    const toggle = (event) => { draft.checks = event.target.checked ? [...draft.checks, check.id] : draft.checks.filter((checkId) => checkId !== check.id); syncSendButtons(); };
+    const box = element("input", { id, type: "checkbox", on: { change: toggle } });
+    box.checked = draft.checks.includes(check.id);
+    return element("div", { class: "row" }, [box, element("label", { for: id, text: check.detail ? `${check.label}. ${check.detail}` : check.label })]);
+  }));
+}
+
+function sendLabel(card, draft) {
+  const decisions = card.decisions ?? [];
+  const recommended = recommendedChoices(card);
+  const followsEvery = decisions.length > 0 && decisions.every((decision) => recommended[decision.id] !== undefined && draft.choices[decision.id] === recommended[decision.id]);
+  if (followsEvery) return decisions.length > 1 ? "Accept all recommendations" : "Accept the recommendation";
+  return decisions.length > 0 ? "Send my choices" : "Send";
+}
+
+function isReadyToSend(card, draft) {
+  const decisions = card.decisions ?? [];
+  if (decisions.length === 0) return draft.text.trim() !== "" || draft.checks.length > 0;
+  return decisions.every((decision) => draft.choices[decision.id] !== undefined);
+}
+
+function renderOpenCard(session, card, now) {
+  const draft = draftFor(session, card);
+  const send = () => post("/api/answer", { session: session.name, cardId: card.id, answer: draft });
+  return element("section", { class: "card" }, [
+    element("div", { class: "card-meta" }, [
+      element("span", { class: "chip", text: session.title }),
+      ...(card.refs ?? []).map((ref) => element("a", { href: ref.url, target: "_blank", rel: "noreferrer", text: ref.label })),
+      element("span", { class: "push", text: `raised ${ago(card.askedAt, now)}` }),
+    ]),
+    element("h2", { text: card.title }),
+    element("div", { class: "body", text: card.body }),
+    ...(card.decisions ?? []).map((decision) => renderDecision(session, card, decision, draft)),
+    card.reply !== undefined && renderTextField(`reply-${card.id}`, "This exact text will be sent on your behalf. Edit it as you like.", draft.reply, (value) => { draft.reply = value; }),
+    (card.checks ?? []).length > 0 && renderChecks(card, draft),
+    renderTextField(`text-${card.id}`, "Anything else for the session (optional)", draft.text, (value) => { draft.text = value; syncSendButtons(); }),
+    element("div", { class: "row" }, [
+      element("button", { type: "button", class: "primary", "data-send": "", disabled: !isReadyToSend(card, draft), text: sendLabel(card, draft), on: { click: send } }),
+      element("span", { class: "small", text: "Your answer is typed into the session straight away." }),
+    ]),
+  ]);
+}
+
+function renderSettledCard(card, now) {
+  const isDone = card.state === "done";
+  const waiting = card.answer?.delivered ? "Sent. The session is acting on it." : "Saved. Not delivered yet, and the program keeps retrying.";
+  return element("section", { class: "card" }, [
+    element("div", { class: "card-meta" }, [
+      element("span", { class: "chip", text: isDone ? "Done" : "Answered" }),
+      element("span", { class: "push", text: ago(isDone ? card.finishedAt : card.answer.at, now) }),
+    ]),
+    element("h3", { text: card.title }),
+    element("div", { class: "body", text: isDone ? card.result : waiting }),
+  ]);
+}
+
+function renderPromptBox(pane, label) {
+  const input = element("input", { id: "prompt-box", type: "text", placeholder: "Typed into the session as a new message" });
+  const send = () => { if (input.value.trim() !== "") post("/api/prompt", { pane, text: input.value }); };
+  return element("div", { class: "field" }, [
+    element("label", { for: "prompt-box", text: label }),
+    element("div", { class: "row" }, [input, element("button", { type: "button", class: "primary", text: "Send", on: { click: send } })]),
+  ]);
+}
+
+function renderInbox(state) {
+  const waiting = state.sessions.flatMap((session) => openCards(session).map((card) => ({ session, card })))
+    .toSorted((first, second) => first.card.askedAt.localeCompare(second.card.askedAt));
+  const summary = waiting.length === 0 ? "Nothing is waiting on you." : `${waiting.length} waiting on you. Everything else is running without you.`;
+  return [
+    element("div", { class: "head" }, [element("h1", { text: "Inbox" }), element("span", { class: "muted", text: summary })]),
+    ...waiting.map(({ session, card }) => renderOpenCard(session, card, state.now)),
+  ];
+}
+
+function passLine(session, now) {
+  if (!session.lastPassAt) return "No pass recorded yet.";
+  const every = session.intervalMinutes ? `, expected every ${session.intervalMinutes} minutes` : "";
+  return `Last pass ${ago(session.lastPassAt, now)}${every}.`;
+}
+
+function renderSession(state, session) {
+  const settled = session.cards.filter((card) => card.state !== "open")
+    .toSorted((first, second) => (second.finishedAt ?? second.answer?.at ?? "").localeCompare(first.finishedAt ?? first.answer?.at ?? ""));
+  return [
+    element("div", { class: "head" }, [
+      element("h1", { text: session.title }),
+      element("span", { class: session.overdue ? "bad-text" : "muted", text: session.overdue ? `Pass overdue. ${passLine(session, state.now)}` : passLine(session, state.now) }),
+      element("span", { class: "tag", text: `agent ${session.agentStatus}` }),
+    ]),
+    session.status && element("div", { text: session.status }),
+    session.summary && element("div", { class: "body", text: session.summary }),
+    ...openCards(session).map((card) => renderOpenCard(session, card, state.now)),
+    renderPromptBox(session.pane, "Message this session"),
+    settled.length > 0 && element("h2", { text: "Earlier" }),
+    ...settled.slice(0, 20).map((card) => renderSettledCard(card, state.now)),
+  ];
+}
+
+function renderOtherAgent(agent) {
+  return [
+    element("div", { class: "head" }, [element("h1", { text: agent.label }), element("span", { class: "tag", text: `${agent.agent} · ${agent.agentStatus}` })]),
+    element("div", { class: "muted", text: `${agent.title ?? "This session"} is not plugged in, so it raises no cards. You can still send it a message.` }),
+    renderPromptBox(agent.pane, "Message this session"),
+  ];
+}
+
+function sourceLink(hash, children) {
+  return element("a", { class: "source", href: hash, "aria-current": location.hash === hash ? "page" : undefined }, children);
+}
+
+function renderSessionLink(session, now) {
+  const dotClass = session.overdue ? "dot bad" : session.agentStatus === "not-running" ? "dot off" : "dot good";
+  const count = openCards(session).length;
+  const trailing = session.overdue ? "pass overdue" : session.agentStatus === "not-running" ? "not running" : session.lastPassAt ? ago(session.lastPassAt, now) : session.agentStatus;
+  return sourceLink(`#session-${session.name}`, [
+    element("span", { class: dotClass }),
+    element("span", { class: "name", text: session.title }),
+    count > 0 && element("span", { class: "count", text: String(count) }),
+    element("span", { class: session.overdue ? "small bad-text" : "small", text: trailing }),
+  ]);
+}
+
+function renderGroup(title, links) {
+  return links.length > 0 && element("div", { class: "group" }, [element("div", { class: "group-title", text: title }), ...links]);
+}
+
+function renderSources(state) {
+  const total = state.sessions.reduce((sum, session) => sum + openCards(session).length, 0);
+  const ofKind = (kind) => state.sessions.filter((session) => session.kind === kind).map((session) => renderSessionLink(session, state.now));
+  const others = state.otherAgents.map((agent) => sourceLink(`#pane-${agent.pane}`, [
+    element("span", { class: "name", text: agent.label }), element("span", { class: "tag", text: agent.agent }), element("span", { class: "small", text: agent.agentStatus }),
+  ]));
+  const canAskForNotifications = "Notification" in window && Notification.permission === "default";
+  return [
+    sourceLink("#inbox", [element("span", { class: "name", text: "Inbox" }), total > 0 && element("span", { class: "badge", text: String(total) })]),
+    renderGroup("Loops", ofKind("loop")),
+    renderGroup("Projects", ofKind("project")),
+    renderGroup("Sessions", [...ofKind("task"), ...others]),
+    state.emptyWorkspaceCount > 0 && element("div", { class: "small", style: "padding: 0 10px", text: `${state.emptyWorkspaceCount} workspaces with no agent are hidden.` }),
+    state.herdr === "unavailable" && element("div", { class: "small bad-text", style: "padding: 0 10px", text: "herdr is not reachable, so live status and delivery are off." }),
+    canAskForNotifications && element("button", { type: "button", text: "Turn on notifications", on: { click: () => Notification.requestPermission().then(rerender) } }),
+  ];
+}
+
+function renderMain(state) {
+  const session = state.sessions.find((candidate) => location.hash === `#session-${candidate.name}`);
+  if (session) return renderSession(state, session);
+  const agent = state.otherAgents.find((candidate) => location.hash === `#pane-${candidate.pane}`);
+  return agent ? renderOtherAgent(agent) : renderInbox(state);
+}
+
+function announceNewCards(state) {
+  const waiting = state.sessions.flatMap((session) => openCards(session).map((card) => ({ key: `${session.name}/${card.id}/${card.askedAt}`, session, card })));
+  const fresh = waiting.filter(({ key }) => !knownOpenCards.has(key));
+  fresh.forEach(({ key }) => knownOpenCards.add(key));
+  const canNotify = !view.isFirstLoad && "Notification" in window && Notification.permission === "granted";
+  if (canNotify) fresh.forEach(({ session, card }) => new Notification(session.title, { body: card.title }));
+  document.title = waiting.length > 0 ? `(${waiting.length}) Orchestrator` : "Orchestrator";
+  if ("setAppBadge" in navigator) navigator.setAppBadge(waiting.length).catch(() => undefined);
+  view.isFirstLoad = false;
+}
+
+function isTyping() {
+  return ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) && document.activeElement.type !== "checkbox";
+}
+
+function draw(state) {
+  view.state = state;
+  document.getElementById("sources").replaceChildren(...renderSources(state).filter(Boolean));
+  const notice = view.notice && element("div", { class: "notice", role: "alert", text: view.notice });
+  document.getElementById("main").replaceChildren(...[notice, ...renderMain(state)].filter(Boolean));
+}
+
+function rerender() {
+  if (view.state) draw(view.state);
+}
+
+function syncSendButtons() {
+  document.querySelectorAll("textarea[id^='text-']").forEach((area) => {
+    const button = area.closest(".card").querySelector("[data-send]");
+    const hasDecisions = area.closest(".card").querySelector(".decision") !== null;
+    if (!hasDecisions) button.disabled = area.value.trim() === "" && area.closest(".card").querySelectorAll("input:checked").length === 0;
+  });
+}
+
+async function refresh() {
+  const response = await fetch("/api/state").catch(() => undefined);
+  if (!response?.ok) return;
+  const state = await response.json();
+  announceNewCards(state);
+  const signature = JSON.stringify({ ...state, now: state.now.slice(0, 16) });
+  if (signature === view.lastSignature || (isTyping() && view.lastSignature !== undefined)) return;
+  view.lastSignature = signature;
+  draw(state);
+}
+
+window.addEventListener("hashchange", rerender);
+refresh();
+setInterval(refresh, pollMilliseconds);
+</script>
+</body>
+</html>

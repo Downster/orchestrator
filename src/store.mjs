@@ -1,0 +1,198 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const namePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const kinds = ["loop", "project", "task"];
+
+function readJson(path) {
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+}
+
+function writeJson(path, value) {
+  const temporaryPath = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporaryPath, `${JSON.stringify(value, undefined, 2)}\n`);
+  renameSync(temporaryPath, path);
+}
+
+function isText(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function isName(value) {
+  return typeof value === "string" && namePattern.test(value);
+}
+
+function rejected(reason) {
+  return { type: "rejected", reason };
+}
+
+function optionProblem(option) {
+  if (!isName(option?.id)) return "every option needs a kebab-case id";
+  if (!isText(option.label)) return `option ${option.id} needs a label`;
+  return undefined;
+}
+
+function decisionProblem(decision) {
+  if (!isName(decision?.id)) return "every decision needs a kebab-case id";
+  if (!Array.isArray(decision.options) || decision.options.length < 2) {
+    return `decision ${decision.id} needs at least two options`;
+  }
+  return decision.options.map(optionProblem).find(Boolean);
+}
+
+function refProblem(ref) {
+  const isHttps = typeof ref?.url === "string" && ref.url.startsWith("https://");
+  return isText(ref?.label) && isHttps ? undefined : "every ref needs a label and an https:// url";
+}
+
+function checkProblem(check) {
+  return isName(check?.id) && isText(check.label) ? undefined : "every check needs a kebab-case id and a label";
+}
+
+function listProblem(list, itemProblem, listName) {
+  if (list === undefined) return undefined;
+  if (!Array.isArray(list)) return `${listName} must be a list`;
+  return list.map(itemProblem).find(Boolean);
+}
+
+export function cardProblem(card) {
+  if (!isName(card?.id)) return "the card needs a kebab-case id";
+  if (!isText(card.title)) return "the card needs a title";
+  if (!isText(card.body)) return "the card needs a body";
+  if (card.reply !== undefined && typeof card.reply !== "string") return "reply must be text";
+  return (
+    listProblem(card.decisions, decisionProblem, "decisions") ??
+    listProblem(card.refs, refProblem, "refs") ??
+    listProblem(card.checks, checkProblem, "checks")
+  );
+}
+
+function choiceProblem(decision, choices) {
+  const chosen = choices?.[decision.id];
+  const isOffered = decision.options.some((option) => option.id === chosen);
+  return isOffered ? undefined : `decision ${decision.id} needs one of its options chosen`;
+}
+
+export function answerProblem(card, answer) {
+  const decisions = card.decisions ?? [];
+  const missingChoice = decisions.map((decision) => choiceProblem(decision, answer?.choices)).find(Boolean);
+  if (missingChoice) return missingChoice;
+  const hasSomethingToSay = decisions.length > 0 || isText(answer?.text) || (answer?.checks ?? []).length > 0;
+  return hasSomethingToSay ? undefined : "an answer to a card with no decisions needs written text";
+}
+
+function describeCard(card, answer) {
+  if (card.state === "done") return card;
+  const isCurrent = answer !== undefined && answer.at > card.askedAt;
+  return isCurrent ? { ...card, state: "answered", answer } : card;
+}
+
+export function createStore(home, { now = () => new Date() } = {}) {
+  const sessionsDirectory = join(home, "sessions");
+  const answersDirectory = join(home, "answers");
+  mkdirSync(sessionsDirectory, { recursive: true });
+  mkdirSync(answersDirectory, { recursive: true });
+
+  const sessionPath = (name) => join(sessionsDirectory, `${name}.json`);
+  const answersPath = (name) => join(answersDirectory, `${name}.json`);
+  const timestamp = () => now().toISOString();
+  const readAnswers = (name) => readJson(answersPath(name)) ?? {};
+
+  function changeSession(name, change) {
+    const session = isName(name) ? readJson(sessionPath(name)) : undefined;
+    if (!session) return rejected(`no session named ${name} is plugged in`);
+    writeJson(sessionPath(name), { ...change(session), updatedAt: timestamp() });
+    return { type: "ok" };
+  }
+
+  function plugIn({ name, kind, title, pane, intervalMinutes }) {
+    if (!isName(name)) return rejected("the session name must be kebab-case");
+    if (!kinds.includes(kind)) return rejected(`kind must be one of: ${kinds.join(", ")}`);
+    if (!isText(title)) return rejected("the session needs a title");
+    if (!isText(pane)) return rejected("no herdr pane was given, so answers could not be delivered");
+    const existing = readJson(sessionPath(name));
+    const session = { cards: {}, ...existing, name, kind, title, pane, intervalMinutes, updatedAt: timestamp() };
+    writeJson(sessionPath(name), session);
+    return { type: "ok" };
+  }
+
+  function reportStatus(name, { status, summary, isPass }) {
+    if (!isText(status)) return rejected("the status must be one sentence");
+    return changeSession(name, (session) => ({
+      ...session,
+      status,
+      summary: summary ?? session.summary,
+      lastPassAt: isPass ? timestamp() : session.lastPassAt,
+    }));
+  }
+
+  function raiseCard(name, card) {
+    const problem = cardProblem(card);
+    if (problem) return rejected(problem);
+    const { id, title, body, refs, decisions, reply, checks } = card;
+    const stored = { id, title, body, refs, decisions, reply, checks, state: "open", askedAt: timestamp() };
+    return changeSession(name, (session) => ({ ...session, cards: { ...session.cards, [id]: stored } }));
+  }
+
+  function finishCard(name, cardId, result) {
+    if (!isText(result)) return rejected("say in one or two sentences what was done with the answer");
+    const card = readSession(name)?.cards.find((candidate) => candidate.id === cardId);
+    if (!card) return rejected(`session ${name} has no card ${cardId}`);
+    return changeSession(name, (session) => ({
+      ...session,
+      cards: { ...session.cards, [cardId]: { ...session.cards[cardId], state: "done", result, finishedAt: timestamp() } },
+    }));
+  }
+
+  function readSession(name) {
+    const session = isName(name) ? readJson(sessionPath(name)) : undefined;
+    if (!session) return undefined;
+    const answers = readAnswers(name);
+    return { ...session, cards: Object.values(session.cards).map((card) => describeCard(card, answers[card.id])) };
+  }
+
+  function readSessions() {
+    return readdirSync(sessionsDirectory)
+      .filter((fileName) => fileName.endsWith(".json"))
+      .map((fileName) => readSession(fileName.slice(0, -".json".length)));
+  }
+
+  function recordAnswer(name, cardId, answer) {
+    const card = readSession(name)?.cards.find((candidate) => candidate.id === cardId);
+    if (!card) return rejected(`session ${name} has no card ${cardId}`);
+    if (card.state === "done") return rejected(`card ${cardId} is already finished`);
+    const problem = answerProblem(card, answer);
+    if (problem) return rejected(problem);
+    const { choices, notes, text, reply, checks } = answer;
+    const stored = { choices, notes, text, reply, checks, at: timestamp(), delivered: false };
+    writeJson(answersPath(name), { ...readAnswers(name), [cardId]: stored });
+    return { type: "ok" };
+  }
+
+  function markDelivered(name, cardIds) {
+    const answers = readAnswers(name);
+    const delivered = Object.fromEntries(cardIds.map((cardId) => [cardId, { ...answers[cardId], delivered: true }]));
+    writeJson(answersPath(name), { ...answers, ...delivered });
+  }
+
+  function answeredCards(name) {
+    return (readSession(name)?.cards ?? []).filter((card) => card.state === "answered");
+  }
+
+  function findSessionNameByPane(pane) {
+    return readSessions().find((session) => session.pane === pane)?.name;
+  }
+
+  return {
+    plugIn,
+    reportStatus,
+    raiseCard,
+    finishCard,
+    readSession,
+    readSessions,
+    recordAnswer,
+    markDelivered,
+    answeredCards,
+    findSessionNameByPane,
+  };
+}

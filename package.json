@@ -1,0 +1,12 @@
+{
+  "name": "orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "orch": "bin/orch.mjs" },
+  "scripts": {
+    "start": "node bin/orch.mjs serve",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" }
+}
