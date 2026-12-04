@@ -40,6 +40,7 @@ Tell a session to plug in, or run a skill that does. The session then uses these
 | `orch plug-in` | Registers the session and the herdr pane it runs in. |
 | `orch status` | Saves one sentence on what the session is doing. |
 | `orch card` | Raises a card in your inbox. |
+| `orch table` | Shows a grouped table under the session, such as its pull requests. |
 | `orch answers` | Prints the cards you have answered. |
 | `orch done` | Closes a card after the session has acted on it. |
 

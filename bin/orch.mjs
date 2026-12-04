@@ -12,9 +12,10 @@ const defaultPort = 4747;
 const repositoryRoot = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..");
 const store = createStore(process.env.ORCHESTRATOR_HOME ?? join(homedir(), ".orchestrator"));
 
-const usage = `orch plug-in --name <kebab-name> --kind <loop|project|task> --title <text> [--every <minutes>]
+const usage = `orch plug-in --name <kebab-name> --kind <loop|project|task> --title <text> [--every <minutes>] [--pass-command <text>]
 orch status <one sentence> [--summary <text>] [--pass]
 orch card '<json>'        (or pipe the JSON on standard input)
+orch table '<json>'       (or pipe the JSON on standard input)
 orch answers
 orch done <card-id> <what was done>
 orch serve [--port <number>]
@@ -32,6 +33,7 @@ const { values, positionals } = parseArgs({
     session: { type: "string" },
     summary: { type: "string" },
     pass: { type: "boolean" },
+    "pass-command": { type: "string" },
     port: { type: "string" },
   },
 });
@@ -52,11 +54,11 @@ function sessionName() {
   return name ?? fail("This pane is not plugged in. Run `orch plug-in` first, or pass --session <name>.");
 }
 
-function parseCard(text) {
+function readJsonArgument() {
   try {
-    return JSON.parse(text);
+    return JSON.parse(commandArguments[0] ?? readFileSync(0, "utf8"));
   } catch {
-    return fail("The card must be valid JSON.");
+    return fail("The argument must be valid JSON.");
   }
 }
 
@@ -69,6 +71,7 @@ const commands = {
         title: values.title,
         pane: values.pane ?? process.env.HERDR_PANE_ID,
         intervalMinutes: values.every === undefined ? undefined : Number(values.every),
+        passCommand: values["pass-command"],
       }),
       `Plugged in as ${values.name}.`,
     ),
@@ -78,9 +81,10 @@ const commands = {
       "Status saved.",
     ),
   card: () => {
-    const card = parseCard(commandArguments[0] ?? readFileSync(0, "utf8"));
+    const card = readJsonArgument();
     report(store.raiseCard(sessionName(), card), `Card ${card.id} is in the inbox.`);
   },
+  table: () => report(store.showTable(sessionName(), readJsonArgument()), "Table saved."),
   answers: () => console.log(JSON.stringify(store.answeredCards(sessionName()), undefined, 2)),
   done: () =>
     report(

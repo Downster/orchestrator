@@ -48,6 +48,12 @@ main > * { max-width: 900px; }
 .decision { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-size: 12px; color: var(--muted); } .notice { color: var(--bad); }
+.table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+td, th { padding: 10px 12px; text-align: left; border-top: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; border-top: 0; }
+tr.group-row td { background: #20242c; font-weight: 600; font-size: 14px; white-space: normal; }
+.tone-good { color: var(--good); } .tone-bad { color: var(--bad); } .tone-busy { color: var(--link); } .tone-you { color: var(--you); font-weight: 600; }
 .flow { stroke-dasharray: 9 34; animation: flow 2.8s linear infinite; }
 .flow.second { animation-delay: -0.9s; } .flow.third { animation-delay: -1.8s; }
 @keyframes flow { from { stroke-dashoffset: 43; } to { stroke-dashoffset: 0; } }
@@ -209,6 +215,26 @@ function renderPromptBox(pane, label) {
   ]);
 }
 
+function renderCell(cell, indent) {
+  const content = cell.url ? element("a", { href: cell.url, target: "_blank", rel: "noreferrer", text: cell.text }) : cell.text;
+  const data = element("td", { class: cell.tone && `tone-${cell.tone}`, style: indent ? `padding-left: ${12 + indent * 18}px` : undefined });
+  data.append(content);
+  return data;
+}
+
+function renderTable(table) {
+  const groupRows = table.groups.flatMap((group) => [
+    element("tr", { class: "group-row" }, [element("td", { colspan: String(table.columns.length) }, [
+      group.title, group.note && element("span", { class: "muted", style: "font-weight: 400", text: ` · ${group.note}` }),
+    ])]),
+    ...group.rows.map((row) => element("tr", {}, row.cells.map((cell, index) => renderCell(cell, index === 0 ? row.indent : undefined)))),
+  ]);
+  return element("div", { class: "table-box" }, [element("table", {}, [
+    element("thead", {}, [element("tr", {}, table.columns.map((column) => element("th", { text: column })))]),
+    element("tbody", {}, groupRows),
+  ])]);
+}
+
 function renderInbox(state) {
   const waiting = state.sessions.flatMap((session) => openCards(session).map((card) => ({ session, card })))
     .toSorted((first, second) => first.card.askedAt.localeCompare(second.card.askedAt));
@@ -233,9 +259,11 @@ function renderSession(state, session) {
       element("h1", { text: session.title }),
       element("span", { class: session.overdue ? "bad-text" : "muted", text: session.overdue ? `Pass overdue. ${passLine(session, state.now)}` : passLine(session, state.now) }),
       element("span", { class: "tag", text: `agent ${session.agentStatus}` }),
+      session.passCommand && element("button", { type: "button", text: "Take a pass now", on: { click: () => post("/api/prompt", { pane: session.pane, text: session.passCommand }) } }),
     ]),
     session.status && element("div", { text: session.status }),
     session.summary && element("div", { class: "body", text: session.summary }),
+    session.table && renderTable(session.table),
     ...openCards(session).map((card) => renderOpenCard(session, card, state.now)),
     renderPromptBox(session.pane, "Message this session"),
     settled.length > 0 && element("h2", { text: "Earlier" }),

@@ -23,6 +23,8 @@ orch plug-in --name <kebab-name> --kind <loop|project|task> --title "<Two To Fou
 
 Use the same name every time the same loop or project starts, so its cards and history carry over.
 
+Pass `--pass-command "<text>"` when one message starts a pass, such as a slash command. The page then shows a "Take a pass now" button that types that text into the session.
+
 ## Report status
 
 ```
@@ -30,6 +32,21 @@ orch status "<one sentence on what the session is doing now>" [--summary "<two o
 ```
 
 Run it whenever the facts change. A loop adds `--pass` at the end of every pass, including a pass that found nothing.
+
+## Show a table
+
+A session that tracks a list of things, such as pull requests or tickets, can show it under its own name on the page. Send the whole table each time, because it replaces the last one:
+
+```
+orch table '{"columns": ["Pull request", "Checks", "Waiting on"], "groups": [{"title": "...", "note": "...", "rows": [{"indent": 0, "cells": [{"text": "...", "url": "https://...", "tone": "good"}]}]}]}'
+```
+
+- `columns`: the column names.
+- `groups`: `[{"title", "note", "rows"}]`. Use one group when the rows do not divide.
+- `rows`: `[{"indent", "cells"}]`, with one cell for every column. `indent` is a whole number that shifts the first cell right, for a row that depends on the row above it.
+- A cell is `{"text", "url", "tone"}`. `url` must start with `https://`. `tone` is `good`, `bad`, `busy`, or `you` for anything waiting on the user. Leave `tone` out for plain text.
+
+The table is for reading. Anything the user has to decide is still a card.
 
 ## Raise a card
 

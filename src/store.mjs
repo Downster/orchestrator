@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 const namePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const kinds = ["loop", "project", "task"];
+const tones = ["good", "bad", "busy", "you"];
 
 function readJson(path) {
   return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
@@ -40,9 +41,12 @@ function decisionProblem(decision) {
   return decision.options.map(optionProblem).find(Boolean);
 }
 
+function isHttps(value) {
+  return typeof value === "string" && value.startsWith("https://");
+}
+
 function refProblem(ref) {
-  const isHttps = typeof ref?.url === "string" && ref.url.startsWith("https://");
-  return isText(ref?.label) && isHttps ? undefined : "every ref needs a label and an https:// url";
+  return isText(ref?.label) && isHttps(ref.url) ? undefined : "every ref needs a label and an https:// url";
 }
 
 function checkProblem(check) {
@@ -65,6 +69,35 @@ export function cardProblem(card) {
     listProblem(card.refs, refProblem, "refs") ??
     listProblem(card.checks, checkProblem, "checks")
   );
+}
+
+function cellProblem(cell) {
+  if (!isText(cell?.text)) return "every cell needs text";
+  if (cell.url !== undefined && !isHttps(cell.url)) return "a cell url must start with https://";
+  if (cell.tone !== undefined && !tones.includes(cell.tone)) return `a cell tone must be one of: ${tones.join(", ")}`;
+  return undefined;
+}
+
+function rowProblem(columnCount) {
+  return (row) => {
+    if (!Array.isArray(row?.cells) || row.cells.length !== columnCount) return `every row needs ${columnCount} cells`;
+    if (row.indent !== undefined && !Number.isInteger(row.indent)) return "a row indent must be a whole number";
+    return row.cells.map(cellProblem).find(Boolean);
+  };
+}
+
+function groupProblem(columnCount) {
+  return (group) => {
+    if (!isText(group?.title)) return "every group needs a title";
+    if (!Array.isArray(group.rows)) return `group ${group.title} needs a list of rows`;
+    return group.rows.map(rowProblem(columnCount)).find(Boolean);
+  };
+}
+
+export function tableProblem(table) {
+  if (!Array.isArray(table?.columns) || !table.columns.every(isText)) return "the table needs a list of column names";
+  if (!Array.isArray(table.groups)) return "the table needs a list of groups";
+  return table.groups.map(groupProblem(table.columns.length)).find(Boolean);
 }
 
 function choiceProblem(decision, choices) {
@@ -105,13 +138,13 @@ export function createStore(home, { now = () => new Date() } = {}) {
     return { type: "ok" };
   }
 
-  function plugIn({ name, kind, title, pane, intervalMinutes }) {
+  function plugIn({ name, kind, title, pane, intervalMinutes, passCommand }) {
     if (!isName(name)) return rejected("the session name must be kebab-case");
     if (!kinds.includes(kind)) return rejected(`kind must be one of: ${kinds.join(", ")}`);
     if (!isText(title)) return rejected("the session needs a title");
     if (!isText(pane)) return rejected("no herdr pane was given, so answers could not be delivered");
     const existing = readJson(sessionPath(name));
-    const session = { cards: {}, ...existing, name, kind, title, pane, intervalMinutes, updatedAt: timestamp() };
+    const session = { cards: {}, ...existing, name, kind, title, pane, intervalMinutes, passCommand, updatedAt: timestamp() };
     writeJson(sessionPath(name), session);
     return { type: "ok" };
   }
@@ -124,6 +157,13 @@ export function createStore(home, { now = () => new Date() } = {}) {
       summary: summary ?? session.summary,
       lastPassAt: isPass ? timestamp() : session.lastPassAt,
     }));
+  }
+
+  function showTable(name, table) {
+    const problem = tableProblem(table);
+    if (problem) return rejected(problem);
+    const { columns, groups } = table;
+    return changeSession(name, (session) => ({ ...session, table: { columns, groups } }));
   }
 
   function raiseCard(name, card) {
@@ -186,6 +226,7 @@ export function createStore(home, { now = () => new Date() } = {}) {
   return {
     plugIn,
     reportStatus,
+    showTable,
     raiseCard,
     finishCard,
     readSession,

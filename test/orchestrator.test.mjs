@@ -71,6 +71,19 @@ test("a card with a link that is not https is rejected", () => {
   assert.equal(store.raiseCard("pull-requests", unsafeCard).type, "rejected");
 });
 
+test("a table is kept only when every row has a cell for every column", () => {
+  const store = createPluggedStore();
+  const row = { indent: 1, cells: [{ text: "#1 Fix it", url: "https://example.com/1" }, { text: "You", tone: "you" }] };
+  const table = { columns: ["Pull request", "Waiting on"], groups: [{ title: "Unassociated", rows: [row] }] };
+  assert.equal(store.showTable("pull-requests", table).type, "ok");
+  assert.deepEqual(store.readSession("pull-requests").table, table);
+
+  const shortRow = { ...table, groups: [{ title: "Unassociated", rows: [{ cells: [{ text: "#1" }] }] }] };
+  assert.equal(store.showTable("pull-requests", shortRow).type, "rejected");
+  const unknownTone = { ...table, groups: [{ title: "Unassociated", rows: [{ cells: [{ text: "#1" }, { text: "x", tone: "red" }] }] }] };
+  assert.equal(store.showTable("pull-requests", unknownTone).type, "rejected");
+});
+
 test("a session name cannot reach outside the sessions folder", () => {
   const store = createPluggedStore();
   assert.equal(store.raiseCard("../pull-requests", findingCard).type, "rejected");
