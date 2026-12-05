@@ -1,11 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { askAgent as askClaude, firstQuestion } from "./discuss.mjs";
 
 const overdueFactor = 2;
 const millisecondsPerMinute = 60000;
 const deliveryRetryMilliseconds = 15000;
 const maximumBodyBytes = 1000000;
+const discussionWaitMilliseconds = 660000;
+
+function isWaitingForAgent(discussion, now) {
+  return Boolean(discussion?.waitingSince) && now.getTime() - Date.parse(discussion.waitingSince) < discussionWaitMilliseconds;
+}
 
 function isOverdue(session, now) {
   if (!session.intervalMinutes || !session.lastPassAt) return false;
@@ -76,7 +82,38 @@ function wakeMessage(cardIds) {
   return `Orchestrator answer for ${cardIds.join(", ")}. Run \`orch answers\`, act on each answer, then run \`orch done\` for each card.`;
 }
 
-export function createOrchestratorServer({ store, herdr, publicDirectory, port }) {
+export function createOrchestratorServer({ store, herdr, publicDirectory, port, askAgent = askClaude }) {
+  async function answerQuestion(session, card, question) {
+    const snapshot = await herdr.readSnapshot();
+    const agent = snapshot.type === "ok" ? snapshot.agents.find((candidate) => candidate.pane_id === session.pane) : undefined;
+    const ownSessionId = card.discussion?.agentSessionId;
+    const sourceSessionId = agent?.agent === "claude" ? agent.agent_session?.value : undefined;
+    const { discussion: _discussion, ...cardAsRaised } = card;
+    const outcome = await askAgent({
+      workingDirectory: agent?.cwd,
+      resumeSessionId: ownSessionId ?? sourceSessionId,
+      isFork: ownSessionId === undefined,
+      prompt: ownSessionId ? question : firstQuestion(cardAsRaised, question),
+    });
+    store.addDiscussionMessage(session.name, card.id, outcome.type === "answered"
+      ? { role: "agent", text: outcome.text, agentSessionId: outcome.agentSessionId }
+      : { role: "problem", text: `No answer: ${outcome.reason}.` });
+  }
+
+  function handleDiscuss(body) {
+    const session = store.readSession(body?.session);
+    const card = session?.cards.find((candidate) => candidate.id === body?.cardId);
+    if (!card || typeof body.text !== "string" || body.text.trim() === "") {
+      return { status: 400, body: { type: "rejected", reason: "a question needs a card and some text" } };
+    }
+    if (isWaitingForAgent(card.discussion, new Date())) {
+      return { status: 409, body: { type: "rejected", reason: "the agent is still answering the last question" } };
+    }
+    store.addDiscussionMessage(session.name, card.id, { role: "user", text: body.text });
+    answerQuestion(session, card, body.text);
+    return { status: 200, body: { type: "ok" } };
+  }
+
   async function deliverAnswers() {
     for (const session of store.readSessions()) {
       const cardIds = session.cards
@@ -108,7 +145,7 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port }
     return { status: 200, body: state };
   }
 
-  const postRoutes = { "/api/answer": handleAnswer, "/api/prompt": handlePrompt };
+  const postRoutes = { "/api/answer": handleAnswer, "/api/prompt": handlePrompt, "/api/discuss": handleDiscuss };
 
   async function route(request) {
     if (!isTrustedRequest(request, port)) return { status: 403, body: { type: "rejected", reason: "untrusted request" } };

@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildState, isTrustedRequest } from "../src/server.mjs";
+import { buildState, createOrchestratorServer, isTrustedRequest } from "../src/server.mjs";
 import { createStore } from "../src/store.mjs";
 
 function createPluggedStore() {
@@ -98,6 +98,40 @@ test("a table is kept only when every row has a cell for every column", () => {
   assert.equal(store.showTable("pull-requests", shortRow).type, "rejected");
   const unknownTone = { ...table, groups: [{ title: "Unassociated", rows: [{ cells: [{ text: "#1" }, { text: "x", tone: "red" }] }] }] };
   assert.equal(store.showTable("pull-requests", unknownTone).type, "rejected");
+});
+
+test("a question about a card forks the session that raised it, then continues its own conversation", async () => {
+  const store = createPluggedStore();
+  store.raiseCard("pull-requests", findingCard);
+  const port = 47999;
+  const asked = [];
+  const askAgent = async (request) => {
+    asked.push(request);
+    return { type: "answered", text: "It guards the retry.", agentSessionId: "side-1" };
+  };
+  const agents = [{ pane_id: "w1:p1", agent: "claude", cwd: "/repo", agent_session: { value: "loop-1" } }];
+  const herdr = { readSnapshot: async () => ({ type: "ok", workspaces: [], agents }), promptAgent: async () => "delivered" };
+  const server = createOrchestratorServer({ store, herdr, publicDirectory: "public", port, askAgent });
+  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  const ask = (text) => fetch(`http://127.0.0.1:${port}/api/discuss`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: `http://127.0.0.1:${port}` },
+    body: JSON.stringify({ session: "pull-requests", cardId: "pr-1-findings", text }),
+  });
+  const discussion = () => store.readSession("pull-requests").cards[0].discussion;
+  const settled = async () => { while (discussion().waitingSince) await new Promise((resolve) => setTimeout(resolve, 5)); };
+
+  assert.equal((await ask("Why is this needed?")).status, 200);
+  await settled();
+  assert.equal((await ask("And the other option?")).status, 200);
+  await settled();
+  server.close();
+  server.closeAllConnections();
+
+  assert.deepEqual(asked.map(({ resumeSessionId, isFork, workingDirectory }) => [resumeSessionId, isFork, workingDirectory]), [["loop-1", true, "/repo"], ["side-1", false, "/repo"]]);
+  assert.match(asked[0].prompt, /pr-1-findings/);
+  assert.equal(asked[1].prompt, "And the other option?");
+  assert.deepEqual(discussion().messages.map((message) => message.role), ["user", "agent", "user", "agent"]);
 });
 
 test("a session name cannot reach outside the sessions folder", () => {

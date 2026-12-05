@@ -126,10 +126,11 @@ export function answerProblem(card, answer) {
   return hasSomethingToSay ? undefined : "an answer to a card with no decisions needs written text";
 }
 
-function describeCard(card, answer) {
-  if (card.state === "done") return card;
+function describeCard(card, answer, discussion) {
+  const discussed = discussion ? { ...card, discussion } : card;
+  if (card.state === "done") return discussed;
   const isCurrent = answer !== undefined && answer.at > card.askedAt;
-  return isCurrent ? { ...card, state: "answered", answer } : card;
+  return isCurrent ? { ...discussed, state: "answered", answer } : discussed;
 }
 
 export function createStore(home, { now = () => new Date() } = {}) {
@@ -137,6 +138,10 @@ export function createStore(home, { now = () => new Date() } = {}) {
   const answersDirectory = join(home, "answers");
   mkdirSync(sessionsDirectory, { recursive: true });
   mkdirSync(answersDirectory, { recursive: true });
+  const discussionsDirectory = join(home, "discussions");
+  mkdirSync(discussionsDirectory, { recursive: true });
+  const discussionsPath = (name) => join(discussionsDirectory, `${name}.json`);
+  const readDiscussions = (name) => readJson(discussionsPath(name)) ?? {};
 
   const sessionPath = (name) => join(sessionsDirectory, `${name}.json`);
   const answersPath = (name) => join(answersDirectory, `${name}.json`);
@@ -204,7 +209,9 @@ export function createStore(home, { now = () => new Date() } = {}) {
     const session = isName(name) ? readJson(sessionPath(name)) : undefined;
     if (!session) return undefined;
     const answers = readAnswers(name);
-    return { ...session, cards: Object.values(session.cards).map((card) => describeCard(card, answers[card.id])) };
+    const discussions = readDiscussions(name);
+    const describe = (card) => describeCard(card, answers[card.id], discussions[card.id]);
+    return { ...session, cards: Object.values(session.cards).map(describe) };
   }
 
   function readSessions() {
@@ -223,6 +230,21 @@ export function createStore(home, { now = () => new Date() } = {}) {
     const stored = { choices, notes, text, reply, checks, at: timestamp(), delivered: false };
     writeJson(answersPath(name), { ...readAnswers(name), [cardId]: stored });
     return { type: "ok" };
+  }
+
+  function changeDiscussion(name, cardId, change) {
+    const discussions = readDiscussions(name);
+    const changed = change(discussions[cardId] ?? { messages: [] });
+    writeJson(discussionsPath(name), { ...discussions, [cardId]: changed });
+    return changed;
+  }
+
+  function addDiscussionMessage(name, cardId, { role, text, agentSessionId }) {
+    return changeDiscussion(name, cardId, (discussion) => ({
+      agentSessionId: agentSessionId ?? discussion.agentSessionId,
+      waitingSince: role === "user" ? timestamp() : undefined,
+      messages: [...discussion.messages, { role, text, at: timestamp() }],
+    }));
   }
 
   function markDelivered(name, cardIds) {
@@ -248,6 +270,7 @@ export function createStore(home, { now = () => new Date() } = {}) {
     readSession,
     readSessions,
     recordAnswer,
+    addDiscussionMessage,
     markDelivered,
     answeredCards,
     findSessionNameByPane,

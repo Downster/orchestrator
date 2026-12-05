@@ -46,12 +46,19 @@ Tell a session to plug in, or run a skill that does. The session then uses these
 
 A session that is not plugged in still appears in the page under Sessions, where you can send it a message.
 
+## Ask about a card
+
+Every open card has an "Ask about this card" button. A question typed there goes to a separate copy of the agent that raised the card, so it starts with everything that session knew, and the session itself is not interrupted. The copy is told to read and not to change anything, and it cannot edit files. Its answers appear under the card.
+
+This needs the `claude` command on the `PATH` of the program. When the session that raised the card is not Claude Code, the question goes to a new agent that is given the card and the session's folder.
+
 ## Where the data lives
 
 Everything is under `~/.orchestrator`, or under `ORCHESTRATOR_HOME` if you set it.
 
 - `sessions/<name>.json` is written only by the session, through `orch`.
 - `answers/<name>.json` is written only by the page.
+- `discussions/<name>.json` is written only by the page, and holds the questions you asked about a card.
 
 Each file has one writer, so a session and the page never overwrite each other.
 
