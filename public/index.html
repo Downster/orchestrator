@@ -15,14 +15,14 @@
 html, body { height: 100%; }
 body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; }
 a { color: var(--link); } a:hover { color: #b3cdfb; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; min-height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; }
 button:hover { border-color: var(--muted); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button[aria-pressed="true"] { border-color: var(--you); background: var(--you-ground); color: var(--you-text); }
 button.primary { border: 0; background: var(--you); color: #1a1300; font-weight: 600; min-height: 40px; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-input[type="text"], textarea { width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--ground); }
+input[type="text"], textarea, select { width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--ground); }
 textarea { min-height: 96px; resize: vertical; }
 h1 { margin: 0; font-size: 22px; font-weight: 600; } h2 { margin: 0; font-size: 16px; font-weight: 600; } h3 { margin: 0; font-size: 14px; font-weight: 500; }
 .app { display: flex; flex-wrap: wrap; min-height: 100%; }
@@ -96,6 +96,18 @@ function element(tag, properties = {}, children = []) {
   node.append(...children.filter(Boolean));
   return node;
 }
+
+async function openBehind(url) {
+  const response = await fetch("/api/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).catch(() => undefined);
+  if (!response?.ok) window.open(url, "_blank", "noreferrer");
+}
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.('a[target="_blank"]');
+  if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  openBehind(link.href);
+});
 
 function ago(isoTime, now) {
   const minutes = Math.round((Date.parse(now) - Date.parse(isoTime)) / 60000);
@@ -250,34 +262,34 @@ function renderSettledCard(card, now) {
   ]);
 }
 
-function renderPromptBox(pane, label) {
+function renderPromptBox(target, label) {
   const input = element("input", { id: "prompt-box", type: "text", placeholder: "Typed into the session as a new message" });
-  const send = () => { if (input.value.trim() !== "") post("/api/prompt", { pane, text: input.value }); };
+  const send = () => { if (input.value.trim() !== "") post("/api/prompt", { ...target, text: input.value }); };
   return element("div", { class: "field" }, [
     element("label", { for: "prompt-box", text: label }),
     element("div", { class: "row" }, [input, element("button", { type: "button", class: "primary", text: "Send", on: { click: send } })]),
   ]);
 }
 
-function renderAction(pane, action) {
-  const run = () => { if (!action.confirm || window.confirm(action.confirm)) post("/api/prompt", { pane, text: action.message }); };
+function renderAction(target, action) {
+  const run = () => { if (!action.confirm || window.confirm(action.confirm)) post("/api/prompt", { ...target, text: action.message }); };
   return element("button", { type: "button", text: action.label, on: { click: run } });
 }
 
-function renderCell(cell, indent, pane) {
+function renderCell(cell, indent, target) {
   const content = cell.url ? element("a", { href: cell.url, target: "_blank", rel: "noreferrer", text: cell.text }) : cell.text;
   const data = element("td", { class: cell.tone && `tone-${cell.tone}`, style: indent ? `padding-left: ${12 + indent * 18}px` : undefined });
   data.append(content);
-  if (cell.actions?.length > 0) data.append(element("span", { class: "row", style: "display: inline-flex; margin-left: 8px" }, cell.actions.map((action) => renderAction(pane, action))));
+  if (cell.actions?.length > 0) data.append(element("span", { class: "row", style: "display: inline-flex; margin-left: 8px" }, cell.actions.map((action) => renderAction(target, action))));
   return data;
 }
 
-function renderTable(table, pane) {
+function renderTable(table, target) {
   const groupRows = table.groups.flatMap((group) => [
     element("tr", { class: "group-row" }, [element("td", { colspan: String(table.columns.length) }, [
       group.title, group.note && element("span", { class: "muted", style: "font-weight: 400", text: ` · ${group.note}` }),
     ])]),
-    ...group.rows.map((row) => element("tr", {}, row.cells.map((cell, index) => renderCell(cell, index === 0 ? row.indent : undefined, pane)))),
+    ...group.rows.map((row) => element("tr", {}, row.cells.map((cell, index) => renderCell(cell, index === 0 ? row.indent : undefined, target)))),
   ]);
   return element("div", { class: "table-box" }, [element("table", {}, [
     element("thead", {}, [element("tr", {}, table.columns.map((column) => element("th", { text: column })))]),
@@ -309,15 +321,16 @@ function renderSession(state, session) {
       element("h1", { text: session.title }),
       element("span", { class: session.overdue ? "bad-text" : "muted", text: session.overdue ? `Pass overdue. ${passLine(session, state.now)}` : passLine(session, state.now) }),
       element("span", { class: "tag", text: `agent ${session.agentStatus}` }),
-      session.passCommand && element("button", { type: "button", text: "Take a pass now", on: { click: () => post("/api/prompt", { pane: session.pane, text: session.passCommand }) } }),
+      session.restartDue && element("span", { class: "bad-text", text: "Running for over a day. Restart it for a fresh context." }),
+      session.passCommand && element("button", { type: "button", text: "Take a pass now", on: { click: () => post("/api/prompt", { pane: session.pane, session: session.name, text: session.passCommand }) } }),
     ]),
     session.status && element("div", { text: session.status }),
     session.summary && element("div", { class: "body", text: session.summary }),
     ...openCards(session).map((card) => renderOpenCard(session, card, state.now)),
     openOffers(session).length > 0 && element("h2", { text: "Ready to start" }),
     ...openOffers(session).map((card) => renderOpenCard(session, card, state.now)),
-    ...(session.tables ?? []).flatMap((table) => [table.title && element("h2", { text: table.title }), renderTable(table, session.pane)]),
-    renderPromptBox(session.pane, "Message this session"),
+    ...(session.tables ?? []).flatMap((table) => [table.title && element("h2", { text: table.title }), renderTable(table, { pane: session.pane, session: session.name })]),
+    renderPromptBox({ pane: session.pane, session: session.name }, session.runCommand ? "Message this session (starts a pass with your message)" : "Message this session"),
     settled.length > 0 && element("h2", { text: "Earlier" }),
     ...settled.slice(0, 20).map((card) => renderSettledCard(card, state.now)),
   ];
@@ -327,7 +340,7 @@ function renderOtherAgent(agent) {
   return [
     element("div", { class: "head" }, [element("h1", { text: agent.label }), element("span", { class: "tag", text: `${agent.agent} · ${agent.agentStatus}` })]),
     element("div", { class: "muted", text: `${agent.title ?? "This session"} is not plugged in, so it raises no cards. You can still send it a message.` }),
-    renderPromptBox(agent.pane, "Message this session"),
+    renderPromptBox({ pane: agent.pane }, "Message this session"),
   ];
 }
 
@@ -351,6 +364,13 @@ function renderGroup(title, links) {
   return links.length > 0 && element("div", { class: "group" }, [element("div", { class: "group-title", text: title }), ...links]);
 }
 
+function renderSetting(setting) {
+  const id = `setting-${setting.id}`;
+  const choose = (event) => post("/api/setting", { id: setting.id, value: event.target.value });
+  const options = setting.options.map((option) => element("option", { value: option.id, text: option.label, selected: option.id === setting.value }));
+  return element("div", { class: "field", style: "padding: 0 10px" }, [element("label", { for: id, text: setting.label }), element("select", { id, on: { change: choose } }, options)]);
+}
+
 function renderSources(state) {
   const total = state.sessions.reduce((sum, session) => sum + openCards(session).length, 0);
   const ofKind = (kind) => state.sessions.filter((session) => session.kind === kind).map((session) => renderSessionLink(session, state.now));
@@ -363,6 +383,7 @@ function renderSources(state) {
     renderGroup("Loops", ofKind("loop")),
     renderGroup("Projects", ofKind("project")),
     renderGroup("Sessions", [...ofKind("task"), ...others]),
+    ...(state.settings ?? []).map(renderSetting),
     state.emptyWorkspaceCount > 0 && element("div", { class: "small", style: "padding: 0 10px", text: `${state.emptyWorkspaceCount} workspaces with no agent are hidden.` }),
     state.herdr === "unavailable" && element("div", { class: "small bad-text", style: "padding: 0 10px", text: "herdr is not reachable, so live status and delivery are off." }),
     canAskForNotifications && element("button", { type: "button", text: "Turn on notifications", on: { click: () => Notification.requestPermission().then(rerender) } }),
@@ -388,7 +409,7 @@ function announceNewCards(state) {
 }
 
 function isTyping() {
-  return ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) && document.activeElement.type !== "checkbox";
+  return ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) && document.activeElement.type !== "checkbox";
 }
 
 function draw(state) {

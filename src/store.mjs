@@ -80,7 +80,7 @@ function actionProblem(action) {
 }
 
 function cellProblem(cell) {
-  if (!isText(cell?.text)) return "every cell needs text";
+  if (typeof cell?.text !== "string") return "every cell needs text, which may be empty";
   if (cell.actions !== undefined && !Array.isArray(cell.actions)) return "a cell's actions must be a list";
   const problem = (cell.actions ?? []).map(actionProblem).find(Boolean);
   if (problem) return problem;
@@ -155,22 +155,25 @@ export function createStore(home, { now = () => new Date() } = {}) {
     return { type: "ok" };
   }
 
-  function plugIn({ name, kind, title, pane, intervalMinutes, passCommand }) {
+  function plugIn({ name, kind, title, pane, intervalMinutes, passCommand, refreshCommand, refreshMinutes, runCommand, directory }) {
     if (!isName(name)) return rejected("the session name must be kebab-case");
     if (!kinds.includes(kind)) return rejected(`kind must be one of: ${kinds.join(", ")}`);
     if (!isText(title)) return rejected("the session needs a title");
-    if (!isText(pane)) return rejected("no herdr pane was given, so answers could not be delivered");
+    if (!isText(pane) && !isText(runCommand)) return rejected("give a herdr pane or a run command, so answers can be delivered");
+    if (isText(runCommand) && !isText(directory)) return rejected("a run command needs the directory it runs in");
     const existing = readJson(sessionPath(name));
-    const session = { cards: {}, ...existing, name, kind, title, pane, intervalMinutes, passCommand, updatedAt: timestamp() };
+    if (Boolean(refreshCommand) !== Boolean(refreshMinutes)) return rejected("a refresh needs both a command and a number of minutes");
+    const refresh = { refreshCommand: refreshCommand ?? existing?.refreshCommand, refreshMinutes: refreshMinutes ?? existing?.refreshMinutes };
+    const session = { cards: {}, ...existing, name, kind, title, pane, intervalMinutes, passCommand, runCommand, directory, ...refresh, pluggedInAt: timestamp(), updatedAt: timestamp() };
     writeJson(sessionPath(name), session);
     return { type: "ok" };
   }
 
   function reportStatus(name, { status, summary, isPass }) {
-    if (!isText(status)) return rejected("the status must be one sentence");
+    if (!isText(status) && !isPass) return rejected("the status must be one sentence");
     return changeSession(name, (session) => ({
       ...session,
-      status,
+      status: isText(status) ? status : session.status,
       summary: summary ?? session.summary,
       lastPassAt: isPass ? timestamp() : session.lastPassAt,
     }));
@@ -257,8 +260,24 @@ export function createStore(home, { now = () => new Date() } = {}) {
     return (readSession(name)?.cards ?? []).filter((card) => card.state === "answered");
   }
 
+  const settingsPath = join(home, "settings.json");
+  const chosenSettingsPath = join(home, "chosen-settings.json");
+  const readChosenSettings = () => readJson(chosenSettingsPath) ?? {};
+
+  function readSettings() {
+    const chosen = readChosenSettings();
+    return (readJson(settingsPath) ?? []).map((setting) => ({ ...setting, value: chosen[setting.id] ?? setting.options[0].id }));
+  }
+
+  function chooseSetting(id, value) {
+    const setting = readSettings().find((candidate) => candidate.id === id);
+    if (!setting?.options.some((option) => option.id === value)) return rejected(`setting ${id} has no option ${value}`);
+    writeJson(chosenSettingsPath, { ...readChosenSettings(), [id]: value });
+    return { type: "ok" };
+  }
+
   function findSessionNameByPane(pane) {
-    return readSessions().find((session) => session.pane === pane)?.name;
+    return pane ? readSessions().find((session) => session.pane === pane)?.name : undefined;
   }
 
   return {
@@ -274,5 +293,7 @@ export function createStore(home, { now = () => new Date() } = {}) {
     markDelivered,
     answeredCards,
     findSessionNameByPane,
+    readSettings,
+    chooseSetting,
   };
 }

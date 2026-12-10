@@ -12,8 +12,8 @@ const defaultPort = 4747;
 const repositoryRoot = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..");
 const store = createStore(process.env.ORCHESTRATOR_HOME ?? join(homedir(), ".orchestrator"));
 
-const usage = `orch plug-in --name <kebab-name> --kind <loop|project|task> --title <text> [--every <minutes>] [--pass-command <text>]
-orch status <one sentence> [--summary <text>] [--pass]
+const usage = `orch plug-in --name <kebab-name> --kind <loop|project|task> --title <text> [--every <minutes>] [--pass-command <text>] [--refresh-command <shell command> --refresh-every <minutes>] [--run-command <shell command>]
+orch status [<one sentence>] [--summary <text>] [--pass]   (the sentence may be left out only with --pass)
 orch card '<json>'        (or pipe the JSON on standard input)
 orch table '<json>'       (or pipe the JSON on standard input)
 orch answers
@@ -21,7 +21,9 @@ orch sessions
 orch done <card-id> <what was done>
 orch serve [--port <number>]
 
-Every command except plug-in, sessions and serve finds its session from the herdr pane it runs in, or from --session <name>.`;
+Every command except plug-in, sessions and serve finds its session from --session <name>, the ORCH_SESSION variable, or the herdr pane it runs in.
+
+A session plugged in with --run-command has no pane. The page runs that command in the directory plug-in ran in, once per --every minutes and whenever an answer, a button or a message arrives, with ORCH_SESSION and ORCH_MESSAGE set.`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -35,6 +37,9 @@ const { values, positionals } = parseArgs({
     summary: { type: "string" },
     pass: { type: "boolean" },
     "pass-command": { type: "string" },
+    "refresh-command": { type: "string" },
+    "refresh-every": { type: "string" },
+    "run-command": { type: "string" },
     port: { type: "string" },
   },
 });
@@ -51,7 +56,7 @@ function report(outcome, success) {
 }
 
 function sessionName() {
-  const name = values.session ?? store.findSessionNameByPane(process.env.HERDR_PANE_ID);
+  const name = values.session ?? (process.env.ORCH_SESSION || undefined) ?? store.findSessionNameByPane(process.env.HERDR_PANE_ID);
   return name ?? fail("This pane is not plugged in. Run `orch plug-in` first, or pass --session <name>.");
 }
 
@@ -70,9 +75,13 @@ const commands = {
         name: values.name,
         kind: values.kind,
         title: values.title,
-        pane: values.pane ?? process.env.HERDR_PANE_ID,
+        pane: values["run-command"] ? undefined : values.pane ?? process.env.HERDR_PANE_ID,
+        runCommand: values["run-command"],
+        directory: values["run-command"] ? process.cwd() : undefined,
         intervalMinutes: values.every === undefined ? undefined : Number(values.every),
         passCommand: values["pass-command"],
+        refreshCommand: values["refresh-command"],
+        refreshMinutes: values["refresh-every"] === undefined ? undefined : Number(values["refresh-every"]),
       }),
       `Plugged in as ${values.name}.`,
     ),

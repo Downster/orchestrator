@@ -20,8 +20,11 @@ orch plug-in --name <kebab-name> --kind <loop|project|task> --title "<Two To Fou
 - `loop` is for work that repeats on a timer. Pass `--every` with the interval, so the page can show when a pass is overdue.
 - `project` is for a session that manages one project.
 - `task` is for any other session.
+- `--refresh-command "<shell command>" --refresh-every <minutes>` is for a session whose table comes from a script. The page runs the command on that timer, so the table stays current while the session is busy. The command must write the table itself, with `orch table --session <name>`. Plugging in again without these options keeps them.
 
 Use the same name every time the same loop or project starts, so its cards and history carry over.
+
+A loop or project that should run each pass in a fresh session plugs in once with `--run-command "<shell command>"` instead of from a pane, from the directory its passes run in. The page then runs that command every `--every` minutes, and whenever the user answers a card, presses a button or "Take a pass now", or sends a message, one pass at a time. The command gets `ORCH_SESSION` and, for a pass the user started, `ORCH_MESSAGE`. Every `orch` command in such a pass finds its session from `ORCH_SESSION`. A pass that has nothing to report runs `orch status --pass` with no sentence.
 
 Pass `--pass-command "<text>"` when one message starts a pass, such as a slash command. The page then shows a "Take a pass now" button that types that text into the session.
 

@@ -1,11 +1,14 @@
+import { execFile, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { askAgent as askClaude, firstQuestion } from "./discuss.mjs";
 
 const overdueFactor = 2;
+const freshContextMilliseconds = 24 * 60 * 60 * 1000;
 const millisecondsPerMinute = 60000;
 const deliveryRetryMilliseconds = 15000;
+const refreshCheckMilliseconds = 15000;
 const maximumBodyBytes = 1000000;
 const discussionWaitMilliseconds = 660000;
 
@@ -19,6 +22,46 @@ function isOverdue(session, now) {
   return now.getTime() - Date.parse(session.lastPassAt) > allowedGap;
 }
 
+export function sessionsDueForRefresh({ sessions, startedAtByName, now }) {
+  return sessions.filter((session) => {
+    if (!session.refreshCommand || !session.refreshMinutes) return false;
+    const startedAt = startedAtByName.get(session.name);
+    return startedAt === undefined || now.getTime() - startedAt >= session.refreshMinutes * millisecondsPerMinute;
+  });
+}
+
+const openBehindScript = `on run argv
+  tell application "System Events" to set frontBefore to bundle identifier of first process whose frontmost is true
+  do shell script "open -g " & quoted form of (item 1 of argv)
+  repeat 15 times
+    delay 0.1
+    tell application "System Events" to set frontNow to bundle identifier of first process whose frontmost is true
+    if frontNow is not frontBefore then
+      tell application id frontBefore to activate
+      exit repeat
+    end if
+  end repeat
+end run`;
+
+function openInBackground(url) {
+  return new Promise((resolve) => {
+    if (process.platform !== "darwin") return resolve("unsupported");
+    execFile("osascript", ["-e", openBehindScript, url], (error) => resolve(error ? "failed" : "opened"));
+  });
+}
+
+function runInShell(command, options = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(command, { shell: true, stdio: "ignore", ...options });
+    child.on("error", resolve);
+    child.on("close", resolve);
+  });
+}
+
+function isRestartDue(session, now) {
+  return Boolean(session.pluggedInAt) && now.getTime() - Date.parse(session.pluggedInAt) > freshContextMilliseconds;
+}
+
 function describeOtherAgent(agent, labelByWorkspace) {
   return {
     pane: agent.pane_id,
@@ -29,7 +72,20 @@ function describeOtherAgent(agent, labelByWorkspace) {
   };
 }
 
-export function buildState({ sessions, snapshot, now }) {
+export function sessionsDueForPass({ sessions, startedAtByName, running, now }) {
+  return sessions.filter((session) => {
+    if (!session.runCommand || !session.intervalMinutes || running.has(session.name)) return false;
+    const lastStart = startedAtByName.get(session.name) ?? (session.lastPassAt ? Date.parse(session.lastPassAt) : 0);
+    return now.getTime() - lastStart >= session.intervalMinutes * millisecondsPerMinute;
+  });
+}
+
+function agentStatusOf(session, agentByPane, running) {
+  if (session.runCommand) return running.has(session.name) ? "working" : "idle";
+  return agentByPane.get(session.pane)?.agent_status ?? "not-running";
+}
+
+export function buildState({ sessions, snapshot, now, running = new Set() }) {
   const agents = snapshot.type === "ok" ? snapshot.agents : [];
   const workspaces = snapshot.type === "ok" ? snapshot.workspaces : [];
   const agentByPane = new Map(agents.map((agent) => [agent.pane_id, agent]));
@@ -41,8 +97,9 @@ export function buildState({ sessions, snapshot, now }) {
     herdr: snapshot.type,
     sessions: sessions.map((session) => ({
       ...session,
-      agentStatus: agentByPane.get(session.pane)?.agent_status ?? "not-running",
+      agentStatus: agentStatusOf(session, agentByPane, running),
       overdue: isOverdue(session, now),
+      restartDue: !session.runCommand && isRestartDue(session, now),
     })),
     otherAgents: agents
       .filter((agent) => !pluggedPanes.has(agent.pane_id))
@@ -82,7 +139,44 @@ function wakeMessage(cardIds) {
   return `Orchestrator answer for ${cardIds.join(", ")}. Run \`orch answers\`, act on each answer, then run \`orch done\` for each card.`;
 }
 
-export function createOrchestratorServer({ store, herdr, publicDirectory, port, askAgent = askClaude }) {
+export function createOrchestratorServer({ store, herdr, publicDirectory, port, askAgent = askClaude, runCommand = runInShell, openUrl = openInBackground }) {
+  const refreshStartedAtByName = new Map();
+  const refreshing = new Set();
+  const passStartedAtByName = new Map();
+  const pendingMessagesByName = new Map();
+
+  function startPass(name, message) {
+    if (pendingMessagesByName.has(name)) {
+      if (message) pendingMessagesByName.get(name).push(message);
+      return;
+    }
+    const session = store.readSession(name);
+    if (!session?.runCommand) return;
+    pendingMessagesByName.set(name, []);
+    passStartedAtByName.set(name, Date.now());
+    const env = { ...process.env, ORCH_SESSION: name, ORCH_MESSAGE: message ?? "" };
+    runCommand(session.runCommand, { cwd: session.directory, env }).then(() => {
+      const pending = pendingMessagesByName.get(name);
+      pendingMessagesByName.delete(name);
+      if (pending.length > 0) startPass(name, pending.join("\n\n"));
+    });
+  }
+
+  function startDuePasses() {
+    const due = sessionsDueForPass({ sessions: store.readSessions(), startedAtByName: passStartedAtByName, running: pendingMessagesByName, now: new Date() });
+    for (const { name } of due) startPass(name);
+  }
+
+  function refreshTables() {
+    const due = sessionsDueForRefresh({ sessions: store.readSessions(), startedAtByName: refreshStartedAtByName, now: new Date() });
+    for (const { name, refreshCommand } of due) {
+      if (refreshing.has(name)) continue;
+      refreshing.add(name);
+      refreshStartedAtByName.set(name, Date.now());
+      runCommand(refreshCommand).then(() => refreshing.delete(name));
+    }
+  }
+
   async function answerQuestion(session, card, question) {
     const snapshot = await herdr.readSnapshot();
     const agent = snapshot.type === "ok" ? snapshot.agents.find((candidate) => candidate.pane_id === session.pane) : undefined;
@@ -90,7 +184,7 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
     const sourceSessionId = agent?.agent === "claude" ? agent.agent_session?.value : undefined;
     const { discussion: _discussion, ...cardAsRaised } = card;
     const outcome = await askAgent({
-      workingDirectory: agent?.cwd,
+      workingDirectory: agent?.cwd ?? session.directory,
       resumeSessionId: ownSessionId ?? sourceSessionId,
       isFork: ownSessionId === undefined,
       prompt: ownSessionId ? question : firstQuestion(cardAsRaised, question),
@@ -120,6 +214,11 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
         .filter((card) => card.state === "answered" && !card.answer.delivered)
         .map((card) => card.id);
       if (cardIds.length === 0) continue;
+      if (session.runCommand) {
+        startPass(session.name, wakeMessage(cardIds));
+        store.markDelivered(session.name, cardIds);
+        continue;
+      }
       const outcome = await herdr.promptAgent(session.pane, wakeMessage(cardIds));
       if (outcome === "delivered") store.markDelivered(session.name, cardIds);
     }
@@ -133,6 +232,11 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
   }
 
   async function handlePrompt(body) {
+    const session = typeof body?.session === "string" ? store.readSession(body.session) : undefined;
+    if (session?.runCommand && typeof body.text === "string" && body.text.trim() !== "") {
+      startPass(session.name, body.text === session.passCommand ? undefined : body.text);
+      return { status: 200, body: { type: "delivered" } };
+    }
     if (typeof body?.pane !== "string" || typeof body?.text !== "string" || body.text.trim() === "") {
       return { status: 400, body: { type: "rejected", reason: "a prompt needs a pane and some text" } };
     }
@@ -140,12 +244,26 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
     return { status: outcome === "delivered" ? 200 : 502, body: { type: outcome } };
   }
 
-  async function handleState() {
-    const state = buildState({ sessions: store.readSessions(), snapshot: await herdr.readSnapshot(), now: new Date() });
-    return { status: 200, body: state };
+  async function handleOpen(body) {
+    if (typeof body?.url !== "string" || !body.url.startsWith("https://")) {
+      return { status: 400, body: { type: "rejected", reason: "only an https:// link can be opened" } };
+    }
+    const outcome = await openUrl(body.url);
+    return { status: outcome === "opened" ? 200 : 501, body: { type: outcome } };
   }
 
-  const postRoutes = { "/api/answer": handleAnswer, "/api/prompt": handlePrompt, "/api/discuss": handleDiscuss };
+  async function handleState() {
+    const running = new Set(pendingMessagesByName.keys());
+    const state = buildState({ sessions: store.readSessions(), snapshot: await herdr.readSnapshot(), now: new Date(), running });
+    return { status: 200, body: { ...state, settings: store.readSettings() } };
+  }
+
+  function handleSetting(body) {
+    const outcome = store.chooseSetting(body?.id, body?.value);
+    return { status: outcome.type === "ok" ? 200 : 400, body: outcome };
+  }
+
+  const postRoutes = { "/api/answer": handleAnswer, "/api/prompt": handlePrompt, "/api/discuss": handleDiscuss, "/api/open": handleOpen, "/api/setting": handleSetting };
 
   async function route(request) {
     if (!isTrustedRequest(request, port)) return { status: 403, body: { type: "rejected", reason: "untrusted request" } };
@@ -164,6 +282,13 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
   });
 
   const retryTimer = setInterval(deliverAnswers, deliveryRetryMilliseconds);
-  server.on("close", () => clearInterval(retryTimer));
+  const refreshTimer = setInterval(() => {
+    refreshTables();
+    startDuePasses();
+  }, refreshCheckMilliseconds);
+  server.on("close", () => {
+    clearInterval(retryTimer);
+    clearInterval(refreshTimer);
+  });
   return server;
 }

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildState, createOrchestratorServer, isTrustedRequest } from "../src/server.mjs";
+import { buildState, createOrchestratorServer, isTrustedRequest, sessionsDueForPass, sessionsDueForRefresh } from "../src/server.mjs";
 import { createStore } from "../src/store.mjs";
 
 function createPluggedStore() {
@@ -169,7 +169,146 @@ test("the state marks a loop overdue and lists agents that are not plugged in", 
   };
   const state = buildState({ sessions: [session], snapshot, now: new Date("2026-01-01T00:21:00.000Z") });
   assert.equal(state.sessions[0].overdue, true);
+  assert.equal(state.sessions[0].restartDue, false);
+  const pluggedInYesterday = [{ ...session, pluggedInAt: "2025-12-30T23:00:00.000Z" }];
+  assert.equal(buildState({ sessions: pluggedInYesterday, snapshot, now: new Date("2026-01-01T00:21:00.000Z") }).sessions[0].restartDue, true);
   assert.equal(state.sessions[0].agentStatus, "idle");
   assert.deepEqual(state.otherAgents.map((agent) => agent.label), ["investigate"]);
   assert.equal(state.emptyWorkspaceCount, 1);
+});
+
+test("a session's refresh command is due at once, then again only after its minutes have passed", () => {
+  const sessions = [
+    { name: "pull-requests", refreshCommand: "refresh-table", refreshMinutes: 2 },
+    { name: "cve-tickets" },
+  ];
+  const now = new Date("2026-12-07T12:00:00Z");
+  const namesDue = (startedAtByName) =>
+    sessionsDueForRefresh({ sessions, startedAtByName, now }).map((session) => session.name);
+  assert.deepEqual(namesDue(new Map()), ["pull-requests"]);
+  assert.deepEqual(namesDue(new Map([["pull-requests", now.getTime() - 60000]])), []);
+  assert.deepEqual(namesDue(new Map([["pull-requests", now.getTime() - 120000]])), ["pull-requests"]);
+});
+
+test("plugging in again without refresh options keeps the refresh that was set", () => {
+  const store = createStore(mkdtempSync(join(tmpdir(), "orchestrator-")));
+  const session = { name: "pull-requests", kind: "loop", title: "Pull requests", pane: "w1:p1" };
+  store.plugIn({ ...session, refreshCommand: "refresh-table", refreshMinutes: 2 });
+  store.plugIn(session);
+  assert.equal(store.readSession("pull-requests").refreshCommand, "refresh-table");
+  assert.equal(store.plugIn({ ...session, refreshCommand: "refresh-table" }).type, "rejected");
+});
+
+test("the server opens an https link behind the page and refuses any other link", async () => {
+  const opened = [];
+  const port = 47831;
+  const server = createOrchestratorServer({
+    store: createStore(mkdtempSync(join(tmpdir(), "orchestrator-"))),
+    herdr: { readSnapshot: async () => ({ type: "unavailable" }), promptAgent: async () => "not-delivered" },
+    publicDirectory: "public",
+    port,
+    openUrl: async (url) => {
+      opened.push(url);
+      return "opened";
+    },
+  });
+  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  const open = (url) =>
+    fetch(`http://127.0.0.1:${port}/api/open`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: `http://127.0.0.1:${port}` },
+      body: JSON.stringify({ url }),
+    });
+  assert.equal((await open("https://example.com/pull/1")).status, 200);
+  assert.equal((await open("file:///etc/passwd")).status, 400);
+  assert.deepEqual(opened, ["https://example.com/pull/1"]);
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test("a table cell may hold only buttons", () => {
+  const store = createStore(mkdtempSync(join(tmpdir(), "orchestrator-")));
+  store.plugIn({ name: "pull-requests", kind: "loop", title: "Pull requests", pane: "w1:p1" });
+  const row = { cells: [{ text: "", actions: [{ label: "Merge", message: "Merge it." }] }] };
+  assert.equal(store.showTable("pull-requests", { title: "Open", columns: ["Actions"], groups: [{ title: "All", rows: [row] }] }).type, "ok");
+});
+
+test("a setting takes only one of its listed options, and the first counts as chosen until one is", () => {
+  const home = mkdtempSync(join(tmpdir(), "orchestrator-"));
+  const options = [{ id: "codex:gpt-6-astra", label: "Codex" }, { id: "claude:opus", label: "Claude" }];
+  writeFileSync(join(home, "settings.json"), JSON.stringify([{ id: "critic", label: "Reviews run on", options }]));
+  const store = createStore(home);
+  assert.equal(store.readSettings()[0].value, "codex:gpt-6-astra");
+  assert.equal(store.chooseSetting("critic", "claude:fable").type, "rejected");
+  assert.equal(store.chooseSetting("unknown", "claude:opus").type, "rejected");
+  assert.equal(store.chooseSetting("critic", "claude:opus").type, "ok");
+  assert.equal(store.readSettings()[0].value, "claude:opus");
+  assert.deepEqual(JSON.parse(readFileSync(join(home, "chosen-settings.json"), "utf8")), { critic: "claude:opus" });
+});
+
+test("a session with a run command gets a pass for each answer and button, one at a time, with its message", async () => {
+  const store = createStore(mkdtempSync(join(tmpdir(), "orchestrator-")));
+  store.plugIn({ name: "pull-requests", kind: "loop", title: "Pull requests", runCommand: "pass.sh", directory: "/loop", intervalMinutes: 30, passCommand: "/watch-prs" });
+  store.raiseCard("pull-requests", findingCard);
+  const runs = [];
+  let finishRun;
+  const runCommand = (command, options) => {
+    runs.push({ command, cwd: options.cwd, message: options.env.ORCH_MESSAGE, session: options.env.ORCH_SESSION });
+    return new Promise((resolve) => { finishRun = resolve; });
+  };
+  const port = 47832;
+  const server = createOrchestratorServer({
+    store,
+    herdr: { readSnapshot: async () => ({ type: "unavailable" }), promptAgent: async () => "not-delivered" },
+    publicDirectory: "public",
+    port,
+    runCommand,
+  });
+  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  const post = (path, body) => fetch(`http://127.0.0.1:${port}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: `http://127.0.0.1:${port}` },
+    body: JSON.stringify(body),
+  });
+
+  assert.equal((await post("/api/answer", { session: "pull-requests", cardId: "pr-1-findings", answer: { choices: { "finding-1": "fix" } } })).status, 200);
+  assert.equal((await post("/api/prompt", { session: "pull-requests", text: "Merge pull request #7 in o/r." })).status, 200);
+  assert.equal((await post("/api/prompt", { session: "pull-requests", text: "Merge pull request #8 in o/r." })).status, 200);
+  assert.equal(runs.length, 1);
+  assert.deepEqual(runs[0], { command: "pass.sh", cwd: "/loop", message: runs[0].message, session: "pull-requests" });
+  assert.match(runs[0].message, /Orchestrator answer for pr-1-findings/);
+  assert.equal(store.answeredCards("pull-requests")[0].answer.delivered, true);
+
+  finishRun();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(runs.length, 2);
+  assert.equal(runs[1].message, "Merge pull request #7 in o/r.\n\nMerge pull request #8 in o/r.");
+  finishRun();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal((await post("/api/prompt", { session: "pull-requests", text: "/watch-prs" })).status, 200);
+  assert.equal(runs[2].message, "");
+  finishRun();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test("a run-command session is due once its interval has passed since its last start or recorded pass", () => {
+  const now = new Date("2026-01-01T01:00:00.000Z");
+  const session = { name: "pull-requests", runCommand: "pass.sh", intervalMinutes: 30, lastPassAt: "2026-01-01T00:40:00.000Z" };
+  const due = (overrides, startedAtByName = new Map(), running = new Set()) => sessionsDueForPass({ sessions: [{ ...session, ...overrides }], startedAtByName, running, now }).length === 1;
+  assert.equal(due({}), false);
+  assert.equal(due({ lastPassAt: "2026-01-01T00:20:00.000Z" }), true);
+  assert.equal(due({ lastPassAt: undefined }), true);
+  assert.equal(due({ lastPassAt: undefined }, new Map(), new Set(["pull-requests"])), false);
+  assert.equal(due({ lastPassAt: undefined }, new Map([["pull-requests", now.getTime() - 60000]])), false);
+  assert.equal(due({ runCommand: undefined }), false);
+});
+
+test("a run-command session needs no pane, and status may be left out of a pass report", () => {
+  const store = createStore(mkdtempSync(join(tmpdir(), "orchestrator-")));
+  assert.equal(store.plugIn({ name: "loop", kind: "loop", title: "Loop", runCommand: "pass.sh" }).type, "rejected");
+  assert.equal(store.plugIn({ name: "loop", kind: "loop", title: "Loop", runCommand: "pass.sh", directory: "/loop" }).type, "ok");
+  store.reportStatus("loop", { status: "Watching.", isPass: true });
+  assert.equal(store.reportStatus("loop", { isPass: true }).type, "ok");
+  assert.equal(store.readSession("loop").status, "Watching.");
+  assert.equal(store.reportStatus("loop", {}).type, "rejected");
+  assert.equal(store.findSessionNameByPane(undefined), undefined);
 });
