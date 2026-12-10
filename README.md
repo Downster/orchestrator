@@ -67,6 +67,8 @@ orch plug-in --name pull-requests --kind loop --title "Pull requests" --every 30
 
 The program runs the command every `--every` minutes, and at once when you answer a card, press a button or "Take a pass now", or send a message. It runs one pass at a time per session and queues what arrives during a pass. The command gets `ORCH_SESSION` and `ORCH_MESSAGE`, and `orch` finds its session from `ORCH_SESSION`. Such a session needs no herdr pane.
 
+The page shows when the next pass is due and whether a pass is running. When a pass exits with an error, the page shows the last line it printed, such as a usage limit, until a later pass succeeds. A command that skips a pass can print one line saying why, and the page shows that too.
+
 ## Ask about a card
 
 Every open card has an "Ask about this card" button. A question typed there goes to a separate copy of the agent that raised the card, so it starts with everything that session knew, and the session itself is not interrupted. The copy is told to read and not to change anything, and it cannot edit files. Its answers appear under the card.

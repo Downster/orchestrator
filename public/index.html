@@ -7,59 +7,91 @@
 <style>
 :root {
   color-scheme: dark;
-  --ground: #15171c; --side: #1a1d23; --panel: #1c1f26; --line: #2a2e38; --line-strong: #3a3f4b;
-  --text: #e6e8ec; --muted: #9aa1ad; --you: #f0b34a; --you-ground: #3a2e12; --you-text: #f6cf85;
-  --good: #5ec28a; --bad: #f0736a; --link: #8ab4f8;
+  --ground: #111318; --side: #15181e; --panel: #1a1d24; --raised: #20242c; --line: #262a33; --line-strong: #353a46;
+  --text: #e7e9ee; --muted: #8d95a3; --faint: #646b78;
+  --you: #f0b34a; --you-ground: rgba(240, 179, 74, 0.14); --you-text: #f6cf85;
+  --good: #5ec28a; --good-ground: rgba(94, 194, 138, 0.13); --good-text: #86d8a9;
+  --bad: #f0736a; --bad-ground: rgba(240, 115, 106, 0.13); --bad-text: #f6a19a;
+  --busy: #7aa7f5; --busy-ground: rgba(122, 167, 245, 0.13); --busy-text: #a6c4fa;
+  --link: #8ab4f8; --radius: 12px;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; }
-a { color: var(--link); } a:hover { color: #b3cdfb; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.5 Inter, -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--link); text-decoration-color: rgba(138, 180, 248, 0.35); text-underline-offset: 2px; } a:hover { color: #b3cdfb; }
 button, input, textarea, select { font: inherit; color: inherit; }
-button { cursor: pointer; min-height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; }
-button:hover { border-color: var(--muted); }
+button { cursor: pointer; min-height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--raised); transition: border-color 0.12s, background 0.12s; }
+button:hover { border-color: var(--muted); background: #262a33; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button[aria-pressed="true"] { border-color: var(--you); background: var(--you-ground); color: var(--you-text); }
-button.primary { border: 0; background: var(--you); color: #1a1300; font-weight: 600; min-height: 40px; }
+button.primary { border: 0; background: var(--you); color: #1a1300; font-weight: 600; }
+button.primary:hover { background: #f4c066; }
+button.quiet { background: transparent; border-color: transparent; color: var(--muted); padding: 0 10px; }
+button.quiet:hover { color: var(--text); background: var(--raised); }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-input[type="text"], textarea, select { width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--ground); }
-textarea { min-height: 96px; resize: vertical; }
-h1 { margin: 0; font-size: 22px; font-weight: 600; } h2 { margin: 0; font-size: 16px; font-weight: 600; } h3 { margin: 0; font-size: 14px; font-weight: 500; }
+input[type="text"], textarea, select { width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--ground); }
+input[type="text"]:focus, textarea:focus { border-color: var(--muted); outline: none; }
+textarea { min-height: 88px; resize: vertical; }
+h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; } h2 { margin: 6px 0 0; font-size: 15px; font-weight: 600; } h3 { margin: 0; font-size: 14px; font-weight: 550; }
 .app { display: flex; flex-wrap: wrap; min-height: 100%; }
-nav { flex: 1 1 250px; padding: 20px 14px; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 22px; }
-main { flex: 999 1 560px; min-width: 0; padding: 28px 36px 48px; display: flex; flex-direction: column; gap: 18px; }
-main > * { max-width: 900px; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 600; font-size: 15px; }
-.group { display: flex; flex-direction: column; gap: 2px; }
-.group-title { padding: 0 10px 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.source { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
-.source:hover { background: #20242c; color: var(--text); } .source[aria-current="page"] { background: #262a33; }
-.source .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+nav { flex: 1 1 250px; max-width: 290px; padding: 18px 12px; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 20px; }
+main { flex: 999 1 560px; min-width: 0; padding: 28px 40px 56px; display: flex; flex-direction: column; gap: 16px; }
+main > * { max-width: 920px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 6px; font-weight: 650; font-size: 15px; }
+.group { display: flex; flex-direction: column; gap: 1px; }
+.group-title { padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
+.source { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.source:hover { background: var(--raised); color: var(--text); } .source[aria-current="page"] { background: #252a33; }
+.source .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.dot.good { background: var(--good); } .dot.bad { background: var(--bad); border-radius: 2px; } .dot.off { background: transparent; border: 1px solid var(--muted); }
-.count { color: var(--you); font-size: 12px; font-weight: 600; } .small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.bad-text { color: var(--bad); } .badge { background: var(--you); color: #1a1300; border-radius: 10px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
-.tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
-.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; } .muted { color: var(--muted); }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.dot.good { background: var(--good); } .dot.bad { background: var(--bad); } .dot.busy { background: var(--busy); animation: pulse 1.6s ease-in-out infinite; }
+.dot.off { background: transparent; box-shadow: inset 0 0 0 1px var(--faint); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+.count { min-width: 20px; text-align: center; background: var(--you-ground); color: var(--you-text); border-radius: 10px; padding: 0 6px; font-size: 11px; font-weight: 650; }
+.small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bad-text { color: var(--bad-text); } .good-text { color: var(--good-text); } .busy-text { color: var(--busy-text); }
+.badge { background: var(--you); color: #1a1300; border-radius: 10px; padding: 0 7px; font-size: 11px; font-weight: 700; }
+.tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 6px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; } .muted { color: var(--muted); }
+.subhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 8px 24px rgba(0, 0, 0, 0.18); }
+.card.quiet { box-shadow: none; padding: 12px 16px; gap: 6px; }
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
-.chip { background: var(--line); color: var(--text); border-radius: 4px; padding: 2px 8px; }
+.chip { background: var(--raised); color: var(--text); border-radius: 6px; padding: 1px 8px; }
 .push { margin-left: auto; } .body { color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
-.decision { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.status-text { color: var(--text); opacity: 0.85; white-space: pre-line; overflow-wrap: anywhere; }
+.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.decision { background: var(--ground); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .field { display: flex; flex-direction: column; gap: 6px; }
-.field label { font-size: 12px; color: var(--muted); } .notice { color: var(--bad); }
-.table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.field label { font-size: 12px; color: var(--muted); } .notice { color: var(--bad-text); background: var(--bad-ground); border-radius: 8px; padding: 10px 14px; }
+.overview { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; max-width: none; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.tile:hover { border-color: var(--line-strong); }
+.tile-title { display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--text); text-decoration: none; }
+.tile-title span:nth-child(2) { flex: 1; min-width: 0; }
+.tile .status-text { font-size: 13px; }
+.tile-foot { margin-top: auto; display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.tile-foot button { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.empty { border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: 18px 20px; color: var(--muted); }
+.table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: none; }
+.table-tools button { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.table-box { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-td, th { padding: 10px 12px; text-align: left; border-top: 1px solid var(--line); white-space: nowrap; }
-th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; border-top: 0; }
-td:first-child { white-space: normal; min-width: 260px; }
+td, th { padding: 9px 12px; text-align: left; border-top: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); font-weight: 600; border-top: 0; }
+tbody tr:not(.group-row):hover td { background: rgba(255, 255, 255, 0.02); }
+td:first-child { white-space: normal; min-width: 280px; }
 main > .table-box { max-width: none; }
-td button { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+td button { min-height: 26px; padding: 2px 10px; font-size: 12px; }
 td:last-child:has(button) { position: sticky; right: 0; background: var(--panel); box-shadow: -1px 0 0 var(--line); }
-.discussion { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
-.message-text { white-space: pre-wrap; overflow-wrap: anywhere; } .message.user .message-text { color: var(--muted); } .message.problem .message-text { color: var(--bad, #e5484d); }
-tr.group-row td { background: #20242c; font-weight: 600; font-size: 14px; white-space: normal; }
-.tone-good { color: var(--good); } .tone-bad { color: var(--bad); } .tone-busy { color: var(--link); } .tone-you { color: var(--you); font-weight: 600; }
+tr.group-row td { background: var(--raised); font-weight: 600; white-space: normal; cursor: pointer; user-select: none; }
+tr.group-row td::before { content: "\25B8"; display: inline-block; width: 16px; color: var(--muted); transition: transform 0.12s; }
+tr.group-row[aria-expanded="true"] td::before { transform: rotate(90deg); }
+.pill { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 550; }
+.pill.good { background: var(--good-ground); color: var(--good-text); } .pill.bad { background: var(--bad-ground); color: var(--bad-text); }
+.pill.busy { background: var(--busy-ground); color: var(--busy-text); } .pill.you { background: var(--you-ground); color: var(--you-text); }
+.discussion { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.message-text { white-space: pre-wrap; overflow-wrap: anywhere; } .message.user .message-text { color: var(--muted); } .message.problem .message-text { color: var(--bad-text); }
 .flow { stroke-dasharray: 9 34; animation: flow 2.8s linear infinite; }
 .flow.second { animation-delay: -0.9s; } .flow.third { animation-delay: -1.8s; }
 @keyframes flow { from { stroke-dashoffset: 43; } to { stroke-dashoffset: 0; } }
@@ -85,7 +117,7 @@ tr.group-row td { background: #20242c; font-weight: 600; font-size: 14px; white-
 const pollMilliseconds = 3000;
 const drafts = new Map();
 const knownOpenCards = new Set();
-const view = { lastSignature: undefined, isFirstLoad: true, notice: undefined, openDiscussions: new Set() };
+const view = { lastSignature: undefined, isFirstLoad: true, notice: undefined, openDiscussions: new Set(), groupOpen: new Map(), onlyMine: new Set() };
 
 function element(tag, properties = {}, children = []) {
   const node = document.createElement(tag);
@@ -115,6 +147,36 @@ function ago(isoTime, now) {
   if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.round(minutes / 60);
   return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
+}
+
+function until(isoTime, now) {
+  const minutes = Math.round((Date.parse(isoTime) - Date.parse(now)) / 60000);
+  if (minutes < 1) return "due now";
+  if (minutes < 60) return `in ${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  return hours < 24 ? `in ${hours}h` : `in ${Math.round(hours / 24)}d`;
+}
+
+function health(session, now) {
+  if (!session.runCommand) {
+    if (session.overdue) return { tone: "bad", short: "overdue", long: `Pass overdue. ${passLine(session, now)}` };
+    if (session.agentStatus === "not-running") return { tone: "off", short: "not running", long: "The session is not running." };
+    if (session.restartDue) return { tone: "bad", short: "restart", long: "Running for over a day. Restart it for a fresh context." };
+    return { tone: session.agentStatus === "working" ? "busy" : "good", short: session.lastPassAt ? ago(session.lastPassAt, now) : session.agentStatus, long: passLine(session, now) };
+  }
+  if (session.agentStatus === "working") {
+    const since = session.passStartedAt ? ` for ${ago(session.passStartedAt, now).replace(" ago", "")}` : "";
+    return session.overdue
+      ? { tone: "bad", short: "running long", long: `This pass has been running${since}, longer than expected.` }
+      : { tone: "busy", short: "running", long: `A pass is running${since === " for just now" ? "" : since}.` };
+  }
+  const run = session.lastRun;
+  const failed = run && run.exitCode !== 0 && (!session.lastPassAt || run.endedAt > session.lastPassAt);
+  if (failed) return { tone: "bad", short: "failed", long: `The last pass failed ${ago(run.endedAt, now)}: ${run.line ?? `exit code ${run.exitCode}`}. Next try ${until(session.nextPassAt, now)}.` };
+  if (session.overdue) return { tone: "bad", short: "overdue", long: `Pass overdue. ${passLine(session, now)}` };
+  const skipped = run?.line?.startsWith("Skipped") ? ` ${run.line}` : "";
+  const next = session.nextPassAt ? ` Next pass ${until(session.nextPassAt, now)}.` : "";
+  return { tone: "good", short: session.nextPassAt ? `next ${until(session.nextPassAt, now).replace("in ", "")}`.replace("next due now", "due now") : ago(session.lastPassAt, now), long: `${passLine(session, now)}${skipped}${next}` };
 }
 
 function openCards(session) {
@@ -252,9 +314,9 @@ function renderOpenCard(session, card, now) {
 function renderSettledCard(card, now) {
   const isDone = card.state === "done";
   const waiting = card.answer?.delivered ? "Sent. The session is acting on it." : "Saved. Not delivered yet, and the program keeps retrying.";
-  return element("section", { class: "card" }, [
+  return element("section", { class: "card quiet" }, [
     element("div", { class: "card-meta" }, [
-      element("span", { class: "chip", text: isDone ? "Done" : "Answered" }),
+      element("span", { class: `pill ${isDone ? "good" : "busy"}`, text: isDone ? "Done" : "Answered" }),
       element("span", { class: "push", text: ago(isDone ? card.finishedAt : card.answer.at, now) }),
     ]),
     element("h3", { text: card.title }),
@@ -277,33 +339,89 @@ function renderAction(target, action) {
 }
 
 function renderCell(cell, indent, target) {
-  const content = cell.url ? element("a", { href: cell.url, target: "_blank", rel: "noreferrer", text: cell.text }) : cell.text;
-  const data = element("td", { class: cell.tone && `tone-${cell.tone}`, style: indent ? `padding-left: ${12 + indent * 18}px` : undefined });
+  const content = cell.url ? element("a", { href: cell.url, target: "_blank", rel: "noreferrer", text: cell.text }) : cell.tone ? element("span", { class: `pill ${cell.tone}`, text: cell.text }) : cell.text;
+  const data = element("td", { style: indent ? `padding-left: ${12 + indent * 18}px` : undefined });
   data.append(content);
   if (cell.actions?.length > 0) data.append(element("span", { class: "row", style: "display: inline-flex; margin-left: 8px" }, cell.actions.map((action) => renderAction(target, action))));
   return data;
 }
 
+function isMine(row) {
+  return row.cells.some((cell) => cell.tone === "you");
+}
+
 function renderTable(table, target) {
-  const groupRows = table.groups.flatMap((group) => [
-    element("tr", { class: "group-row" }, [element("td", { colspan: String(table.columns.length) }, [
-      group.title, group.note && element("span", { class: "muted", style: "font-weight: 400", text: ` · ${group.note}` }),
-    ])]),
-    ...group.rows.map((row) => element("tr", {}, row.cells.map((cell, index) => renderCell(cell, index === 0 ? row.indent : undefined, target)))),
+  const tableKey = `${target.session}/${table.title ?? ""}`;
+  const onlyMine = view.onlyMine.has(tableKey);
+  const rowCount = table.groups.reduce((sum, group) => sum + group.rows.length, 0);
+  const mineCount = table.groups.reduce((sum, group) => sum + group.rows.filter(isMine).length, 0);
+  const groups = table.groups
+    .map((group) => ({ ...group, rows: onlyMine ? group.rows.filter(isMine) : group.rows }))
+    .filter((group) => group.rows.length > 0);
+  const isOpen = (group) => onlyMine || (view.groupOpen.get(`${tableKey}/${group.title}`) ?? (rowCount <= 12 || group.rows.some(isMine)));
+  const setAll = (open) => () => { groups.forEach((group) => view.groupOpen.set(`${tableKey}/${group.title}`, open)); rerender(); };
+  const toggleMine = () => { onlyMine ? view.onlyMine.delete(tableKey) : view.onlyMine.add(tableKey); rerender(); };
+  const groupRows = groups.flatMap((group) => {
+    const open = isOpen(group);
+    const toggle = () => { view.groupOpen.set(`${tableKey}/${group.title}`, !open); rerender(); };
+    const mine = group.rows.filter(isMine).length;
+    return [
+      element("tr", { class: "group-row", "aria-expanded": String(open), tabindex: "0", on: { click: toggle, keydown: (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(); } } } }, [element("td", { colspan: String(table.columns.length) }, [
+        group.title,
+        mine > 0 && element("span", { class: "count", style: "margin-left: 8px", text: String(mine) }),
+        group.note && element("span", { class: "muted", style: "font-weight: 400", text: ` · ${group.note}` }),
+      ])]),
+      ...(open ? group.rows.map((row) => element("tr", {}, row.cells.map((cell, index) => renderCell(cell, index === 0 ? row.indent : undefined, target)))) : []),
+    ];
+  });
+  return [
+    element("div", { class: "table-tools" }, [
+      element("button", { type: "button", "aria-pressed": String(onlyMine), text: `Waiting on me (${mineCount})`, on: { click: toggleMine } }),
+      !onlyMine && element("button", { type: "button", class: "quiet", text: "Expand all", on: { click: setAll(true) } }),
+      !onlyMine && element("button", { type: "button", class: "quiet", text: "Collapse all", on: { click: setAll(false) } }),
+    ]),
+    groups.length === 0
+      ? element("div", { class: "empty", text: "Nothing in this table is waiting on you." })
+      : element("div", { class: "table-box" }, [element("table", {}, [
+        element("thead", {}, [element("tr", {}, table.columns.map((column) => element("th", { text: column })))]),
+        element("tbody", {}, groupRows),
+      ])]),
+  ];
+}
+
+function takePassButton(session, label) {
+  return session.passCommand && element("button", { type: "button", disabled: session.runCommand && session.agentStatus === "working", text: label, on: { click: (event) => { event.preventDefault(); post("/api/prompt", { pane: session.pane, session: session.name, text: session.passCommand }); } } });
+}
+
+function renderTile(session, now) {
+  const state = health(session, now);
+  const count = openCards(session).length + openOffers(session).length;
+  return element("section", { class: "tile" }, [
+    element("a", { class: "tile-title", href: `#session-${session.name}` }, [
+      element("span", { class: `dot ${state.tone}` }),
+      element("span", { text: session.title }),
+      count > 0 && element("span", { class: "count", text: String(count) }),
+    ]),
+    element("div", { class: `small ${state.tone === "bad" ? "bad-text" : ""}`, text: state.long }),
+    session.status && element("div", { class: "status-text clamp", text: session.status }),
+    element("div", { class: "tile-foot" }, [
+      takePassButton(session, session.agentStatus === "working" && session.runCommand ? "Running" : "Take a pass now"),
+      element("a", { class: "small push", href: `#session-${session.name}`, text: "Open" }),
+    ]),
   ]);
-  return element("div", { class: "table-box" }, [element("table", {}, [
-    element("thead", {}, [element("tr", {}, table.columns.map((column) => element("th", { text: column })))]),
-    element("tbody", {}, groupRows),
-  ])]);
 }
 
 function renderInbox(state) {
   const waiting = state.sessions.flatMap((session) => openCards(session).map((card) => ({ session, card })))
     .toSorted((first, second) => first.card.askedAt.localeCompare(second.card.askedAt));
   const summary = waiting.length === 0 ? "Nothing is waiting on you." : `${waiting.length} waiting on you. Everything else is running without you.`;
+  const watched = state.sessions.filter((session) => session.kind === "loop" || session.kind === "project" || session.runCommand);
+  const order = (session) => { const tone = health(session, state.now).tone; return tone === "bad" ? 0 : tone === "busy" ? 1 : 2; };
   return [
     element("div", { class: "head" }, [element("h1", { text: "Inbox" }), element("span", { class: "muted", text: summary })]),
     ...waiting.map(({ session, card }) => renderOpenCard(session, card, state.now)),
+    watched.length > 0 && element("h2", { text: "Loops and projects" }),
+    watched.length > 0 && element("div", { class: "overview" }, watched.toSorted((first, second) => order(first) - order(second)).map((session) => renderTile(session, state.now))),
   ];
 }
 
@@ -318,18 +436,21 @@ function renderSession(state, session) {
     .toSorted((first, second) => (second.finishedAt ?? second.answer?.at ?? "").localeCompare(first.finishedAt ?? first.answer?.at ?? ""));
   return [
     element("div", { class: "head" }, [
+      element("span", { class: `dot ${health(session, state.now).tone}` }),
       element("h1", { text: session.title }),
-      element("span", { class: session.overdue ? "bad-text" : "muted", text: session.overdue ? `${session.runCommand && session.agentStatus === "working" ? "This pass has run for over an hour." : "Pass overdue."} ${passLine(session, state.now)}` : passLine(session, state.now) }),
-      element("span", { class: "tag", text: `agent ${session.agentStatus}` }),
-      session.restartDue && element("span", { class: "bad-text", text: "Running for over a day. Restart it for a fresh context." }),
-      session.passCommand && element("button", { type: "button", text: "Take a pass now", on: { click: () => post("/api/prompt", { pane: session.pane, session: session.name, text: session.passCommand }) } }),
+      element("span", { class: "push" }),
+      takePassButton(session, session.runCommand && session.agentStatus === "working" ? "Pass running" : "Take a pass now"),
     ]),
-    session.status && element("div", { text: session.status }),
+    element("div", { class: "subhead" }, [
+      element("span", { class: health(session, state.now).tone === "bad" ? "bad-text" : "muted", text: health(session, state.now).long }),
+      !session.runCommand && element("span", { class: "tag", text: `agent ${session.agentStatus}` }),
+    ]),
+    session.status && element("div", { class: "card quiet" }, [element("div", { class: "small", text: "Latest status" }), element("div", { class: "status-text", text: session.status })]),
     session.summary && element("div", { class: "body", text: session.summary }),
     ...openCards(session).map((card) => renderOpenCard(session, card, state.now)),
     openOffers(session).length > 0 && element("h2", { text: "Ready to start" }),
     ...openOffers(session).map((card) => renderOpenCard(session, card, state.now)),
-    ...(session.tables ?? []).flatMap((table) => [table.title && element("h2", { text: table.title }), renderTable(table, { pane: session.pane, session: session.name })]),
+    ...(session.tables ?? []).flatMap((table) => [table.title && element("h2", { text: table.title }), ...renderTable(table, { pane: session.pane, session: session.name })]),
     renderPromptBox({ pane: session.pane, session: session.name }, session.runCommand ? "Message this session (starts a pass with your message)" : "Message this session"),
     settled.length > 0 && element("h2", { text: "Earlier" }),
     ...settled.slice(0, 20).map((card) => renderSettledCard(card, state.now)),
@@ -349,15 +470,13 @@ function sourceLink(hash, children) {
 }
 
 function renderSessionLink(session, now) {
-  const dotClass = session.overdue ? "dot bad" : session.agentStatus === "not-running" ? "dot off" : "dot good";
+  const state = health(session, now);
   const count = openCards(session).length;
-  const passRunning = Boolean(session.runCommand) && session.agentStatus === "working";
-  const trailing = session.overdue ? (passRunning ? "pass running long" : "pass overdue") : passRunning ? "pass running" : session.agentStatus === "not-running" ? "not running" : session.lastPassAt ? ago(session.lastPassAt, now) : session.agentStatus;
   return sourceLink(`#session-${session.name}`, [
-    element("span", { class: dotClass }),
-    element("span", { class: "name", text: session.title }),
+    element("span", { class: `dot ${state.tone}` }),
+    element("span", { class: "name", text: session.title, title: session.title }),
     count > 0 && element("span", { class: "count", text: String(count) }),
-    element("span", { class: session.overdue ? "small bad-text" : "small", text: trailing }),
+    element("span", { class: `small ${state.tone === "bad" ? "bad-text" : state.tone === "busy" ? "busy-text" : ""}`, title: state.long, text: state.short }),
   ]);
 }
 

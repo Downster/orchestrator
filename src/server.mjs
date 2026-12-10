@@ -56,12 +56,22 @@ function openInBackground(url) {
   });
 }
 
+const keptOutputCharacters = 4000;
+
 function runInShell(command, options = {}) {
   return new Promise((resolve) => {
-    const child = spawn(command, { shell: true, stdio: "ignore", ...options });
-    child.on("error", resolve);
-    child.on("close", resolve);
+    const child = spawn(command, { shell: true, stdio: ["ignore", "pipe", "pipe"], ...options });
+    let output = "";
+    const keep = (chunk) => { output = (output + chunk).slice(-keptOutputCharacters); };
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
+    child.on("error", (error) => resolve({ exitCode: -1, output: error.message }));
+    child.on("close", (exitCode) => resolve({ exitCode, output }));
   });
+}
+
+export function lastLineOf(output) {
+  return (output ?? "").split("\n").map((line) => line.trim()).filter(Boolean).at(-1);
 }
 
 function isRestartDue(session, now) {
@@ -91,7 +101,13 @@ function agentStatusOf(session, agentByPane, running) {
   return agentByPane.get(session.pane)?.agent_status ?? "not-running";
 }
 
-export function buildState({ sessions, snapshot, now, running = new Set(), passStartedAtByName = new Map() }) {
+function nextPassAt(session, startedAt) {
+  if (!session.runCommand || !session.intervalMinutes) return undefined;
+  const lastStart = Math.max(startedAt ?? 0, session.lastPassAt ? Date.parse(session.lastPassAt) : 0);
+  return new Date(lastStart + session.intervalMinutes * millisecondsPerMinute).toISOString();
+}
+
+export function buildState({ sessions, snapshot, now, running = new Set(), passStartedAtByName = new Map(), lastRunByName = new Map() }) {
   const agents = snapshot.type === "ok" ? snapshot.agents : [];
   const workspaces = snapshot.type === "ok" ? snapshot.workspaces : [];
   const agentByPane = new Map(agents.map((agent) => [agent.pane_id, agent]));
@@ -108,6 +124,9 @@ export function buildState({ sessions, snapshot, now, running = new Set(), passS
         ? isPassRunningTooLong(session, passStartedAtByName.get(session.name) ?? now.getTime(), now)
         : isOverdue(session, now),
       restartDue: !session.runCommand && isRestartDue(session, now),
+      passStartedAt: running.has(session.name) && passStartedAtByName.has(session.name) ? new Date(passStartedAtByName.get(session.name)).toISOString() : undefined,
+      nextPassAt: nextPassAt(session, passStartedAtByName.get(session.name)),
+      lastRun: lastRunByName.get(session.name),
     })),
     otherAgents: agents
       .filter((agent) => !pluggedPanes.has(agent.pane_id))
@@ -152,6 +171,7 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
   const refreshing = new Set();
   const passStartedAtByName = new Map();
   const pendingMessagesByName = new Map();
+  const lastRunByName = new Map();
 
   function startPass(name, message) {
     if (pendingMessagesByName.has(name)) {
@@ -163,7 +183,8 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
     pendingMessagesByName.set(name, []);
     passStartedAtByName.set(name, Date.now());
     const env = { ...process.env, ORCH_SESSION: name, ORCH_MESSAGE: message ?? "" };
-    runCommand(session.runCommand, { cwd: session.directory, env }).then(() => {
+    runCommand(session.runCommand, { cwd: session.directory, env }).then((outcome) => {
+      lastRunByName.set(name, { endedAt: new Date().toISOString(), exitCode: outcome?.exitCode ?? 0, line: lastLineOf(outcome?.output) });
       const pending = pendingMessagesByName.get(name);
       pendingMessagesByName.delete(name);
       if (pending.length > 0) startPass(name, pending.join("\n\n"));
@@ -262,7 +283,7 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
 
   async function handleState() {
     const running = new Set(pendingMessagesByName.keys());
-    const state = buildState({ sessions: store.readSessions(), snapshot: await herdr.readSnapshot(), now: new Date(), running, passStartedAtByName });
+    const state = buildState({ sessions: store.readSessions(), snapshot: await herdr.readSnapshot(), now: new Date(), running, passStartedAtByName, lastRunByName });
     return { status: 200, body: { ...state, settings: store.readSettings() } };
   }
 

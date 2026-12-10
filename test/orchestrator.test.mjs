@@ -278,8 +278,12 @@ test("a session with a run command gets a pass for each answer and button, one a
   assert.match(runs[0].message, /Orchestrator answer for pr-1-findings/);
   assert.equal(store.answeredCards("pull-requests")[0].answer.delivered, true);
 
-  finishRun();
+  finishRun({ exitCode: 1, output: "working\nYou've hit your limit\n" });
   await new Promise((resolve) => setTimeout(resolve, 10));
+  const afterFailure = (await (await fetch(`http://127.0.0.1:${port}/api/state`)).json()).sessions[0];
+  assert.equal(afterFailure.lastRun.exitCode, 1);
+  assert.equal(afterFailure.lastRun.line, "You've hit your limit");
+  assert.equal(typeof afterFailure.passStartedAt, "string");
   assert.equal(runs.length, 2);
   assert.equal(runs[1].message, "Merge pull request #7 in o/r.\n\nMerge pull request #8 in o/r.");
   finishRun();
