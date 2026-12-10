@@ -11,9 +11,15 @@ const deliveryRetryMilliseconds = 15000;
 const refreshCheckMilliseconds = 15000;
 const maximumBodyBytes = 1000000;
 const discussionWaitMilliseconds = 660000;
+const longestQuietPassMilliseconds = 60 * 60 * 1000;
 
 function isWaitingForAgent(discussion, now) {
   return Boolean(discussion?.waitingSince) && now.getTime() - Date.parse(discussion.waitingSince) < discussionWaitMilliseconds;
+}
+
+function isPassRunningTooLong(session, startedAt, now) {
+  const allowed = Math.max(longestQuietPassMilliseconds, (session.intervalMinutes ?? 0) * millisecondsPerMinute * overdueFactor);
+  return now.getTime() - startedAt > allowed;
 }
 
 function isOverdue(session, now) {
@@ -85,7 +91,7 @@ function agentStatusOf(session, agentByPane, running) {
   return agentByPane.get(session.pane)?.agent_status ?? "not-running";
 }
 
-export function buildState({ sessions, snapshot, now, running = new Set() }) {
+export function buildState({ sessions, snapshot, now, running = new Set(), passStartedAtByName = new Map() }) {
   const agents = snapshot.type === "ok" ? snapshot.agents : [];
   const workspaces = snapshot.type === "ok" ? snapshot.workspaces : [];
   const agentByPane = new Map(agents.map((agent) => [agent.pane_id, agent]));
@@ -98,7 +104,9 @@ export function buildState({ sessions, snapshot, now, running = new Set() }) {
     sessions: sessions.map((session) => ({
       ...session,
       agentStatus: agentStatusOf(session, agentByPane, running),
-      overdue: isOverdue(session, now),
+      overdue: session.runCommand && running.has(session.name)
+        ? isPassRunningTooLong(session, passStartedAtByName.get(session.name) ?? now.getTime(), now)
+        : isOverdue(session, now),
       restartDue: !session.runCommand && isRestartDue(session, now),
     })),
     otherAgents: agents
@@ -254,7 +262,7 @@ export function createOrchestratorServer({ store, herdr, publicDirectory, port, 
 
   async function handleState() {
     const running = new Set(pendingMessagesByName.keys());
-    const state = buildState({ sessions: store.readSessions(), snapshot: await herdr.readSnapshot(), now: new Date(), running });
+    const state = buildState({ sessions: store.readSessions(), snapshot: await herdr.readSnapshot(), now: new Date(), running, passStartedAtByName });
     return { status: 200, body: { ...state, settings: store.readSettings() } };
   }
 

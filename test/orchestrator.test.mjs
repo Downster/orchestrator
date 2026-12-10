@@ -312,3 +312,17 @@ test("a run-command session needs no pane, and status may be left out of a pass 
   assert.equal(store.reportStatus("loop", {}).type, "rejected");
   assert.equal(store.findSessionNameByPane(undefined), undefined);
 });
+
+test("a run-command session is not overdue while its pass runs, until the pass runs too long", () => {
+  const now = new Date("2026-01-03T12:00:00.000Z");
+  const session = { name: "pull-requests", kind: "loop", title: "Pull requests", runCommand: "pass.sh", intervalMinutes: 30, lastPassAt: "2026-01-01T00:00:00.000Z", cards: [] };
+  const snapshot = { type: "unavailable" };
+  const overdue = (running, startedMinutesAgo) => buildState({
+    sessions: [session], snapshot, now, running,
+    passStartedAtByName: new Map([["pull-requests", now.getTime() - startedMinutesAgo * 60000]]),
+  }).sessions[0].overdue;
+  assert.equal(overdue(new Set(), 0), true);
+  assert.equal(overdue(new Set(["pull-requests"]), 20), false);
+  assert.equal(overdue(new Set(["pull-requests"]), 59), false);
+  assert.equal(overdue(new Set(["pull-requests"]), 61), true);
+});

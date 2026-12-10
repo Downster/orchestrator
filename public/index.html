@@ -319,7 +319,7 @@ function renderSession(state, session) {
   return [
     element("div", { class: "head" }, [
       element("h1", { text: session.title }),
-      element("span", { class: session.overdue ? "bad-text" : "muted", text: session.overdue ? `Pass overdue. ${passLine(session, state.now)}` : passLine(session, state.now) }),
+      element("span", { class: session.overdue ? "bad-text" : "muted", text: session.overdue ? `${session.runCommand && session.agentStatus === "working" ? "This pass has run for over an hour." : "Pass overdue."} ${passLine(session, state.now)}` : passLine(session, state.now) }),
       element("span", { class: "tag", text: `agent ${session.agentStatus}` }),
       session.restartDue && element("span", { class: "bad-text", text: "Running for over a day. Restart it for a fresh context." }),
       session.passCommand && element("button", { type: "button", text: "Take a pass now", on: { click: () => post("/api/prompt", { pane: session.pane, session: session.name, text: session.passCommand }) } }),
@@ -351,7 +351,8 @@ function sourceLink(hash, children) {
 function renderSessionLink(session, now) {
   const dotClass = session.overdue ? "dot bad" : session.agentStatus === "not-running" ? "dot off" : "dot good";
   const count = openCards(session).length;
-  const trailing = session.overdue ? "pass overdue" : session.agentStatus === "not-running" ? "not running" : session.lastPassAt ? ago(session.lastPassAt, now) : session.agentStatus;
+  const passRunning = Boolean(session.runCommand) && session.agentStatus === "working";
+  const trailing = session.overdue ? (passRunning ? "pass running long" : "pass overdue") : passRunning ? "pass running" : session.agentStatus === "not-running" ? "not running" : session.lastPassAt ? ago(session.lastPassAt, now) : session.agentStatus;
   return sourceLink(`#session-${session.name}`, [
     element("span", { class: dotClass }),
     element("span", { class: "name", text: session.title }),
